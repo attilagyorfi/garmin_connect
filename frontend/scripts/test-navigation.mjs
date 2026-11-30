@@ -502,7 +502,8 @@ try {
   if (!document.querySelector(".event-planner-empty")) throw new Error("Esemény nélkül nem az eseménymegadásra hívó kártya jelent meg.");
   await navTo("Profil");
   const setField = async (element, value) => act(async () => { const proto = element.tagName === "SELECT" ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(element, value); element.dispatchEvent(new window.Event(element.tagName === "SELECT" ? "change" : "input", { bubbles: true })); });
-  const eventDate = new Date(`${TODAY}T12:00:00`); eventDate.setDate(eventDate.getDate() + 18 * 7);
+  // the Sunday of the 18th plan week, counted from the first Monday on or after today, so the plan has 18 weeks on any weekday
+  const eventDate = new Date(`${TODAY}T00:00:00Z`); eventDate.setUTCDate(eventDate.getUTCDate() + (8 - eventDate.getUTCDay()) % 7 + 17 * 7 + 6);
   const labelled = text => [...document.querySelectorAll(".field")].find(node => node.querySelector("label")?.textContent === text);
   // the concrete events come first in the goal chooser; picking one sets the matching general goal
   const pickEvent = async label => act(async () => [...document.querySelectorAll('.event-choice-grid [role="radio"]')].find(node => node.querySelector("b")?.textContent === label).click());

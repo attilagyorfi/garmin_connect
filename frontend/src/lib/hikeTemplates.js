@@ -87,8 +87,9 @@ function mondayOnOrAfter(iso) {
   return date;
 }
 
+// Whole calendar days in UTC: a local-time difference loses an hour across the spring clock change and drops a week.
 function weeksBetween(fromIso, toIso) {
-  return Math.floor((new Date(`${toIso}T12:00:00`) - new Date(`${fromIso}T12:00:00`)) / (7 * 86400000));
+  return Math.floor(Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86400000) / 7);
 }
 
 /**

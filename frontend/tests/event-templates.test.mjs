@@ -84,6 +84,13 @@ test("short preparation is flagged, missing data is reported, not invented", () 
   assert.equal(plan.paces, null);
 });
 
+test("weeks to the event count whole days across the spring clock change", () => {
+  // Monday to a Monday 18 weeks later, over the last Sunday of March: 19 plan weeks in every time zone
+  const plan = buildEventPlan({ profile: { ...profile, eventDate: "2027-04-05" }, data: { today: "2026-11-30", sessions: [] }, eventType: "marathon", today: "2026-11-30" });
+  assert.equal(plan.weeks.length, 19);
+  assert.equal(plan.weeks[0].weekStart, "2026-11-30");
+});
+
 test("far-away event starts the targeted block later; strength stays in a hybrid week", () => {
   const plan = buildEventPlan({ profile: { ...profile, eventType: "10k", eventDate: "2027-09-01" }, data, eventType: "10k", today: TODAY });
   assert.equal(plan.weeks.length, EVENTS["10k"].weeks.max);
