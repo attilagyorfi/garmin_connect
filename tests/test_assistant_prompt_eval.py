@@ -1,4 +1,4 @@
-"""The v5 prompt and its offline measuring tools: what may differ from the frozen v4, the v4/v5 pair, and the wording counters.
+"""The v6 prompt and its offline measuring tools: what may differ from the frozen v4, the v4/v6 pair, and the wording counters.
 Nothing here may reach the network, create an Anthropic client or load a local settings file."""
 import hashlib
 import importlib
@@ -12,10 +12,10 @@ import pytest
 
 import assistant_prompts
 from assistant_prompts import MEMORY_TASK, SUMMARY_TASK, SYSTEM_PROMPT
-from evals.assistant.prompts import v4
-from evals.assistant.wording import count_avoided_phrases, count_english_words
+from evals.assistant.prompts import v4, v5
+from evals.assistant.wording import count_avoided_phrases, count_english_words, count_grammar_slips
 
-# sha256 of the string values in assistant_prompts.py on main (6c0e414), before v5.
+# sha256 of the string values in assistant_prompts.py on main (6c0e414), before v6.
 MAIN_SHA256 = {
     "SYSTEM_PROMPT": "8bff5c564635843232f2355ae2db309c17fe17e6357788bed7e1a069081b4d3e",
     "SUMMARY_TASK": "9863d773c31bfd89f461fb49d3b486fb3a61713e79c0288c5640ec897476aba6",
@@ -81,41 +81,20 @@ def test_only_the_working_rules_differ_from_v4():
     assert sha256(MEMORY_TASK) == MAIN_SHA256["MEMORY_TASK"]
 
 
-def test_v5_is_at_most_five_percent_longer():
+def test_v6_is_at_most_five_percent_longer():
     assert len(SYSTEM_PROMPT) <= len(v4.SYSTEM_PROMPT) * 1.05
 
 
-@pytest.mark.parametrize("rule", [
-    "Úgy írj, mint egy jó edző: tegezve, rövid, hétköznapi mondatokban, cselekvő igékkel.",
-    "Egy mondat egy gondolat.",
-    "Kerüld a tölteléket, zsargont, gépies, hivatalos és szenvedő fordulatot.",
-    "Magyarul válaszolj, angol szó nélkül: readiness helyett terhelhetőség, taper helyett visszaterhelés.",
-    "A HRV, VO2max, Zone 2, RPE, TSB marad; ezeket és más szakszót első előforduláskor fél mondatban magyarázd meg.",
-    "Ha a sportoló más nyelvet kér, írhatsz azon.",
-    "a belső mezőneveit ne idézd",
-])
-def test_v5_language_rules(rule):
-    assert rule in sections(SYSTEM_PROMPT)[1]
-
-
-@pytest.mark.parametrize("rule", [
-    "Csak a KONTEXTUS számaira és tényeire hivatkozz",
-    "Ne találj ki adatot, és ne keverd az időszakokat (mai érték, heti átlag, 4 hetes alapszint).",
-    "Ha egy szokásos mutató (VO2max, HRV, alvás, nyugalmi pulzus) hiányzik vagy „nincs adat”, félmondatban mondd ki, és javasold, honnan pótolja",
-    "Az app motorja számol (terhelhetőség, terhelés, összevetések, jelzések).",
-    "A motornak indoklás nélkül ne mondj ellent.",
-    "általában 120–180 szót",
-    "Ne hagyd ki, ami a döntéshez kell: mai helyzet, konkrét teendő, indok.",
-    "Ha a sportoló rövid választ kér, vagy a MEMÓRIA szerint ezt szereti, legfeljebb 3–4 mondatot írj; ha részleteset kér, írhatsz többet.",
-    "Ne használj emojit.",
-    "Légy pozitív, motiváló, de őszinte: a gyenge pontot is mondd ki kíméletesen, a következő lépéssel.",
-    "Vedd figyelembe a MEMÓRIA pontjait (preferenciák, panaszok, korábbi kérések); ha egy kérés ütközik velük, jelezd.",
-    "„napok” és „tervek” mezőinek „nap” értékével nevezd meg, mezőnév nélkül; a hét napját ne te számold ki.",
-    "Tervjavaslatot (propose_plan_change) csak akkor tegyél, ha a sportoló kifejezetten kéri egy edzés felvételét, módosítását, áthelyezését vagy törlését.",
-    "Ha csak véleményt kér, értékeld a tervet, a módosítást legfeljebb ajánld fel.",
-])
-def test_v5_keeps_the_content_rules(rule):
-    assert rule in sections(SYSTEM_PROMPT)[1]
+def test_v6_only_adds_to_the_v4_rules():
+    """v5 rewrote the style rules and lost to v4; v6 keeps every v4 rule and changes only these four spots."""
+    expected = sections(v4.SYSTEM_PROMPT)[1]
+    for old, new in (("tegezve.", "tegezve, helyes ragozással (fuss, eddz, feküdj)."),
+                     ("Angol szót ne használj;", "Angol szót ne használj (readiness helyett felkészültség);"),
+                     ("motorja számol (readiness,", "motorja számol (felkészültség,"),
+                     ("legfeljebb ajánld fel.", "legfeljebb ajánld fel. Javaslatnál az indokot a szövegben is írd le.")):
+        assert expected.count(old) == 1
+        expected = expected.replace(old, new)
+    assert sections(SYSTEM_PROMPT)[1] == expected
 
 
 # ---------------------------------------------------------------- the measured pair
@@ -124,14 +103,15 @@ def test_prompts_compare_frozen_v4_with_the_current_prompt(run_eval):
     [(old, new, kinds)] = run_eval.PROMPTS["comparisons"].values()
     assert kinds is None
     assert old == {"label": "v4", "model": "claude-sonnet-5-5", "system": v4.SYSTEM_PROMPT, "summary_task": v4.SUMMARY_TASK}
-    assert new == {"label": "v5", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
+    assert new == {"label": "v6", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
     assert old["summary_task"] == new["summary_task"]
     assert run_eval.PROMPTS["judges"] == ["claude-opus-5-5"]
 
 
 def test_earlier_prompts_stay_for_reference(run_eval):
-    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, SYSTEM_PROMPT}
-    assert len(prompts) == 4
+    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, run_eval.prompt_v5.SYSTEM_PROMPT, SYSTEM_PROMPT}
+    assert len(prompts) == 5
+    assert run_eval.prompt_v5.SYSTEM_PROMPT == v5.SYSTEM_PROMPT
 
 
 def test_prompts_dry_run_only_prints_an_estimate(run_eval, monkeypatch, capsys):
@@ -190,9 +170,22 @@ def test_the_two_counters_are_separate():
     assert (count_english_words(text), count_avoided_phrases(text)) == (1, 1)
 
 
-def row(case_id, v4_answer, v5_answer):
-    return {"comparison": "Prompt v4 vs v5 (Sonnet 5.5)", "models": ["v4", "v5"], "case": {"id": case_id, "category": "kérdés"},
-            "answers": {"v4": v4_answer, "v5": v5_answer}, "verdicts": {}}
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Ne is futj ma, és ne edzél.", 2),
+    ("Fekdj le korán, FUTJ lassan.", 2),
+    ("Nézd meg a adataidat, a edzést is.", 2),
+    ("Fuss, eddz, feküdj le, pihenj.", 0),
+    ("Lefutja a távot, a futás és a 8 óra rendben.", 0),
+    ("Az alvás jó, az ma elég.", 0),
+    ("", 0),
+])
+def test_grammar_slips_are_counted(text, expected):
+    assert count_grammar_slips(text) == expected
+
+
+def row(case_id, v4_answer, v6_answer):
+    return {"comparison": "Prompt v4 vs v6 (Sonnet 5.5)", "models": ["v4", "v6"], "case": {"id": case_id, "category": "kérdés"},
+            "answers": {"v4": v4_answer, "v6": v6_answer}, "verdicts": {}}
 
 
 def test_report_shows_both_counters_for_both_variants(run_eval):
@@ -207,6 +200,7 @@ def test_report_shows_both_counters_for_both_variants(run_eval):
     lines = run_eval.report(rows, 0.0, run_eval.PROMPTS).splitlines()
     assert "| Angol szó a magyar válaszokban | 3 | 2 |" in lines
     assert "| Kerülendő fordulat a magyar válaszokban | 2 | 2 |" in lines
+    assert "| Ragozási hiba a magyar válaszokban | 0 | 0 |" in lines
 
 
 def test_only_the_english_case_is_skipped(run_eval):
@@ -217,6 +211,6 @@ def test_only_the_english_case_is_skipped(run_eval):
 
 def test_failed_or_empty_answers_count_as_zero(run_eval):
     rows = [row("Q1", {"error": "hiba"}, {"error": "hiba", "text": "readiness"}), row("Q2", {}, {"text": None})]
-    for label in ("v4", "v5"):
+    for label in ("v4", "v6"):
         assert run_eval.wording_total(rows, label, count_english_words) == 0
         assert run_eval.wording_total(rows, label, count_avoided_phrases) == 0

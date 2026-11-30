@@ -1,4 +1,4 @@
-"""Wording counters for the eval report: English words and avoided phrases in Hungarian answers.
+"""Wording counters for the eval report: English words, avoided phrases and grammar slips in Hungarian answers.
 
 Plain text matching, no network and no settings. Every occurrence counts, in any case and with Hungarian suffixes.
 """
@@ -12,6 +12,11 @@ ENGLISH_WORDS = ("readiness", "taper", "insight", "recovery", "workout", "baseli
 # From the copy rules in CLAUDE.md ("Szövegezés – természetes magyar").
 AVOIDED_PHRASES = ("egy helyen", "egy pillantással", "közérthető", "átfogó", "személyre szabott élmény", "fontos, hogy", "érdemes megjegyezni",
                    "ez azt jelenti, hogy", "figyelembe vesszük", "lehetővé teszi", "segít abban, hogy", "-ként funkcionál")
+
+# Misconjugated imperatives the judge flagged in the v5 run (2026-11-30), as whole words: "fuss", "eddz", "feküdj" are right.
+WRONG_IMPERATIVES = ("futj", "futjál", "futjon", "futjunk", "futjatok", "edzél", "edzj", "edzjen", "edzjünk", "eddzél", "fekdj", "fekdjön", "fekügy")
+# The article "a" before a vowel-initial word ("a adataim"); "az" is also a pronoun, so it is not checked before consonants.
+_WRONG_ARTICLE = r"(?<![^\W_])a\s+(?=[aáeéiíoóöőuúüű])"
 
 
 def _pattern(term: str) -> str:
@@ -27,6 +32,7 @@ def _matcher(terms: tuple[str, ...]) -> re.Pattern[str]:
 
 
 _ENGLISH, _AVOIDED = _matcher(ENGLISH_WORDS), _matcher(AVOIDED_PHRASES)
+_SLIPS = re.compile("|".join([r"(?<![^\W_])" + re.escape(word) + r"(?![^\W_])" for word in WRONG_IMPERATIVES] + [_WRONG_ARTICLE]), re.IGNORECASE)
 
 
 def _count(matcher: re.Pattern[str], text: str) -> int:
@@ -40,3 +46,7 @@ def count_english_words(text: str) -> int:
 
 def count_avoided_phrases(text: str) -> int:
     return _count(_AVOIDED, text)
+
+
+def count_grammar_slips(text: str) -> int:
+    return _count(_SLIPS, text)

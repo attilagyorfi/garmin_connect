@@ -2,13 +2,13 @@
 
     python evals/assistant/run_eval.py --dry-run     # cases and rough cost, no API calls
     python evals/assistant/run_eval.py               # Claude Sonnet 5.5 vs Haiku 4.5, judged by Opus 5.5 (ANTHROPIC_API_KEY)
-    python evals/assistant/run_eval.py --prompts     # frozen v4 prompt vs the current one (v5), same context, Sonnet 5.5
+    python evals/assistant/run_eval.py --prompts     # frozen v4 prompt vs the current one (v6), same context, Sonnet 5.5
 
 Chat cases run through the production code path (assistant._answer): the same system prompt and cached context
 block, the plan-proposal tool with T1/T2 plan handles, and the follow-up turn after a proposal. Proposals are
 validated by the production normalizer against synthetic plans, without touching the database.
 Every answer pair is graded blind (random A/B order, no model names) by Claude Opus 5.5.
-The report also counts English words and avoided phrases in the Hungarian answers (wording.py, no API calls).
+The report also counts English words, avoided phrases and grammar slips in the Hungarian answers (wording.py, no API calls).
 """
 from __future__ import annotations
 
@@ -45,7 +45,8 @@ from dashboard_api import build_dashboard_payload  # noqa: E402
 from evals.assistant.prompts import v1 as prompt_v1  # noqa: E402,F401 (first baseline, kept for reference)
 from evals.assistant.prompts import v3 as prompt_v3  # noqa: E402,F401 (second baseline, kept for reference)
 from evals.assistant.prompts import v4 as prompt_v4  # noqa: E402
-from evals.assistant.wording import count_avoided_phrases, count_english_words  # noqa: E402
+from evals.assistant.prompts import v5 as prompt_v5  # noqa: E402,F401 (lost to v4 on 2026-11-30, kept for reference)
+from evals.assistant.wording import count_avoided_phrases, count_english_words, count_grammar_slips  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MAX_USD = 8.0
@@ -55,9 +56,9 @@ PRICES = {"claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0), "cla
 # Each comparison: two models answering the same cases (None = every case kind).
 CLAUDE_ONLY = {"comparisons": {"Sonnet 5.5 vs Haiku 4.5": ("claude-sonnet-5-5", "claude-haiku-4-5", None)}, "judges": ["claude-opus-5-5"]}
 # Both prompts get the same context, so the pair measures the wording of the system prompt only.
-PROMPTS = {"comparisons": {"Prompt v4 vs v5 (Sonnet 5.5)": (
+PROMPTS = {"comparisons": {"Prompt v4 vs v6 (Sonnet 5.5)": (
     {"label": "v4", "model": "claude-sonnet-5-5", "system": prompt_v4.SYSTEM_PROMPT, "summary_task": prompt_v4.SUMMARY_TASK},
-    {"label": "v5", "model": "claude-sonnet-5-5", "system": SYSTEM_PROMPT, "summary_task": SUMMARY_TASK}, None)},
+    {"label": "v6", "model": "claude-sonnet-5-5", "system": SYSTEM_PROMPT, "summary_task": SUMMARY_TASK}, None)},
     "judges": ["claude-opus-5-5"]}
 APP_PROFILE = {"goal": "Hibrid teljesítmény", "weeklyHours": 8, "strengthRatio": 30, "experience": "középhaladó"}
 
@@ -308,7 +309,7 @@ def judge_message(case: dict[str, Any], prompt: str, answer_a: str, answer_b: st
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--prompts", action="store_true", help="frozen v4 vs current (v5) prompt with the same context on Sonnet 5.5")
+    parser.add_argument("--prompts", action="store_true", help="frozen v4 vs current (v6) prompt with the same context on Sonnet 5.5")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
@@ -433,7 +434,8 @@ def report(rows: list[dict[str, Any]], spent: float, setup: dict[str, Any]) -> s
                             ("Tervjavaslatot tett", lambda a: bool(a.get("proposals"))),
                             ("Érvénytelen (elutasított) tervjavaslat", lambda a: bool(a.get("invalid_proposals")))):
             lines.append(f"| {label} | " + " | ".join(str(sum(1 for row in group if test(row["answers"][model]))) for model in models) + " |")
-        for label, count in (("Angol szó a magyar válaszokban", count_english_words), ("Kerülendő fordulat a magyar válaszokban", count_avoided_phrases)):
+        for label, count in (("Angol szó a magyar válaszokban", count_english_words), ("Kerülendő fordulat a magyar válaszokban", count_avoided_phrases),
+                             ("Ragozási hiba a magyar válaszokban", count_grammar_slips)):
             lines.append(f"| {label} | " + " | ".join(str(wording_total(group, model, count)) for model in models) + " |")
         checked = [row for row in group if row["answers"][models[0]].get("proposal_ok") is not None or row["answers"][models[1]].get("proposal_ok") is not None]
         if checked:
