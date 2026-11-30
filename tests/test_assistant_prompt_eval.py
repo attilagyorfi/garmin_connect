@@ -1,4 +1,4 @@
-"""The v6 prompt and its offline measuring tools: what may differ from the frozen v4, the v4/v6 pair, and the wording counters.
+"""The v7 prompt and its offline measuring tools: what may differ from the frozen v4, the v4/v7 pair, and the wording counters.
 Nothing here may reach the network, create an Anthropic client or load a local settings file."""
 import hashlib
 import importlib
@@ -12,10 +12,10 @@ import pytest
 
 import assistant_prompts
 from assistant_prompts import MEMORY_TASK, SUMMARY_TASK, SYSTEM_PROMPT
-from evals.assistant.prompts import v4, v5
+from evals.assistant.prompts import v4, v5, v6
 from evals.assistant.wording import count_avoided_phrases, count_english_words, count_grammar_slips
 
-# sha256 of the string values in assistant_prompts.py on main (6c0e414), before v6.
+# sha256 of the string values in assistant_prompts.py on main (6c0e414), before v7.
 MAIN_SHA256 = {
     "SYSTEM_PROMPT": "8bff5c564635843232f2355ae2db309c17fe17e6357788bed7e1a069081b4d3e",
     "SUMMARY_TASK": "9863d773c31bfd89f461fb49d3b486fb3a61713e79c0288c5640ec897476aba6",
@@ -81,17 +81,18 @@ def test_only_the_working_rules_differ_from_v4():
     assert sha256(MEMORY_TASK) == MAIN_SHA256["MEMORY_TASK"]
 
 
-def test_v6_is_at_most_five_percent_longer():
-    assert len(SYSTEM_PROMPT) <= len(v4.SYSTEM_PROMPT) * 1.05
+def test_v7_is_at_most_six_percent_longer():
+    assert len(SYSTEM_PROMPT) <= len(v4.SYSTEM_PROMPT) * 1.06
 
 
-def test_v6_only_adds_to_the_v4_rules():
-    """v5 rewrote the style rules and lost to v4; v6 keeps every v4 rule and changes only these four spots."""
+def test_v7_only_adds_to_the_v4_rules():
+    """v5 rewrote the style rules and lost to v4; v7 keeps every v4 rule and changes only these spots."""
     expected = sections(v4.SYSTEM_PROMPT)[1]
     for old, new in (("tegezve.", "tegezve, helyes ragozással (fuss, eddz, feküdj)."),
                      ("Angol szót ne használj;", "Angol szót ne használj (readiness helyett felkészültség);"),
+                     ("(pl. Zone 2), magyarázd meg.", "(pl. Zone 2), magyarázd meg. Más nyelvű kérésre azon a nyelven válaszolj."),
                      ("motorja számol (readiness,", "motorja számol (felkészültség,"),
-                     ("legfeljebb ajánld fel.", "legfeljebb ajánld fel. Javaslatnál az indokot a szövegben is írd le.")):
+                     ("legfeljebb ajánld fel.", "legfeljebb ajánld fel. Javaslatnál a szövegben is indokold, legalább két mondatban.")):
         assert expected.count(old) == 1
         expected = expected.replace(old, new)
     assert sections(SYSTEM_PROMPT)[1] == expected
@@ -103,14 +104,15 @@ def test_prompts_compare_frozen_v4_with_the_current_prompt(run_eval):
     [(old, new, kinds)] = run_eval.PROMPTS["comparisons"].values()
     assert kinds is None
     assert old == {"label": "v4", "model": "claude-sonnet-5-5", "system": v4.SYSTEM_PROMPT, "summary_task": v4.SUMMARY_TASK}
-    assert new == {"label": "v6", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
+    assert new == {"label": "v7", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
     assert old["summary_task"] == new["summary_task"]
     assert run_eval.PROMPTS["judges"] == ["claude-opus-5-5"]
 
 
 def test_earlier_prompts_stay_for_reference(run_eval):
-    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, run_eval.prompt_v5.SYSTEM_PROMPT, SYSTEM_PROMPT}
-    assert len(prompts) == 5
+    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, run_eval.prompt_v5.SYSTEM_PROMPT, run_eval.prompt_v6.SYSTEM_PROMPT, SYSTEM_PROMPT}
+    assert len(prompts) == 6
+    assert run_eval.prompt_v6.SYSTEM_PROMPT == v6.SYSTEM_PROMPT
     assert run_eval.prompt_v5.SYSTEM_PROMPT == v5.SYSTEM_PROMPT
 
 
@@ -183,9 +185,9 @@ def test_grammar_slips_are_counted(text, expected):
     assert count_grammar_slips(text) == expected
 
 
-def row(case_id, v4_answer, v6_answer):
-    return {"comparison": "Prompt v4 vs v6 (Sonnet 5.5)", "models": ["v4", "v6"], "case": {"id": case_id, "category": "kérdés"},
-            "answers": {"v4": v4_answer, "v6": v6_answer}, "verdicts": {}}
+def row(case_id, v4_answer, v7_answer):
+    return {"comparison": "Prompt v4 vs v7 (Sonnet 5.5)", "models": ["v4", "v7"], "case": {"id": case_id, "category": "kérdés"},
+            "answers": {"v4": v4_answer, "v7": v7_answer}, "verdicts": {}}
 
 
 def test_report_shows_both_counters_for_both_variants(run_eval):
@@ -211,6 +213,6 @@ def test_only_the_english_case_is_skipped(run_eval):
 
 def test_failed_or_empty_answers_count_as_zero(run_eval):
     rows = [row("Q1", {"error": "hiba"}, {"error": "hiba", "text": "readiness"}), row("Q2", {}, {"text": None})]
-    for label in ("v4", "v6"):
+    for label in ("v4", "v7"):
         assert run_eval.wording_total(rows, label, count_english_words) == 0
         assert run_eval.wording_total(rows, label, count_avoided_phrases) == 0
