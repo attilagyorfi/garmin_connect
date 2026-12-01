@@ -85,3 +85,20 @@ test("an approved proposal stays approved when refreshing the calendar fails", a
   assert.equal(gets, 1);
   await page.unmount();
 });
+test("a decision whose answer is lost on the way still refreshes the calendar, and the message stays", async () => {
+  let status = "pending", plansChanged = 0;
+  const page = await panel({ get: () => ok(state(status)), post: () => { status = "applied"; throw new TypeError("Failed to fetch"); } }, { onPlansChanged: () => { plansChanged += 1; } });
+  await click(button(page.host, "Jóváhagyom"));
+  assert.equal(plansChanged, 1, "a Naptár nem töltötte újra a terveket");
+  assert.deepEqual(alerts(page.host), ["Failed to fetch"]);
+  assert.match(page.host.querySelector(".assistant-proposal").textContent, /Bekerült a Naptárba/);
+  await page.unmount();
+});
+test("a lost answer keeps the original message even if refreshing the calendar fails too", async () => {
+  let status = "pending", plansChanged = 0;
+  const page = await panel({ get: () => ok(state(status)), post: () => { status = "applied"; throw new TypeError("Failed to fetch"); } }, { onPlansChanged: async () => { plansChanged += 1; throw new Error("cloud-state-unavailable"); } });
+  await click(button(page.host, "Jóváhagyom"));
+  assert.equal(plansChanged, 1);
+  assert.deepEqual(alerts(page.host), ["Failed to fetch"]);
+  await page.unmount();
+});

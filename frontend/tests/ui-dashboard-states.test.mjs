@@ -263,3 +263,61 @@ test("App: a late answer of the previous account never opens the new account's p
   assert.match(content(page.host), /Első Garmin-szinkron/);
   await page.unmount();
 });
+const signInAsB = async page => {
+  await click([...page.host.querySelectorAll(".content button")].find(node => /^Kijelentkezés$/.test(node.textContent.trim())));
+  await type(page.host.querySelector('input[type="email"]'), "b@example.test"); await type(page.host.querySelector('input[type="password"]'), "jelszo-teszt-12");
+  await submit(page.host.querySelector(".auth-card form"));
+};
+test("App: a late answer of the Settings Garmin card never rewrites the next account's sidebar", async () => {
+  const lateCard = deferred(), server = { next: ok(dashboard()) }, page = await app(server);
+  server.garmin = () => lateCard.promise;
+  await nav(page.host, "Beállítások");
+  server.garmin = () => ok({ status: "disconnected" });
+  await signInAsB(page);
+  assert.match(page.host.querySelector(".sidebar .profile").textContent, /Nincs Garmin-kapcsolat/);
+  const sidebarGarmin = () => page.host.querySelector(".sidebar .profile").textContent;
+  await act(async () => lateCard.resolve(ok({ status: "connected", email_hint: "a•••@example.test" }))); await settle();
+  assert.match(sidebarGarmin(), /Nincs Garmin-kapcsolat/, "a régi fiók késő Garmin-válasza átírta az oldalsávot");
+  await page.unmount();
+});
+test("Garmin card: an older request's late answer never overwrites a newer one", async () => {
+  const lateGet = deferred(), reported = [];
+  mockFetch({ "/api/garmin": options => options.method === "POST" ? ok({ status: "connected", email_hint: "t•••@example.test" }) : lateGet.promise });
+  const { GarminConnectionCard } = await load("/src/components/GarminConnectionCard.jsx");
+  const page = await mount(h(GarminConnectionCard, { onStatus: value => reported.push(value.status) }));
+  await type(page.host.querySelector('input[type="email"]'), "t@example.test"); await type(page.host.querySelector('input[type="password"]'), "jelszo-teszt-12");
+  await submit(page.host.querySelector("form"));
+  assert.match(page.host.textContent, /ÖSSZEKÖTVE/);
+  await act(async () => lateGet.resolve(ok({ status: "disconnected" }))); await settle();
+  assert.match(page.host.textContent, /ÖSSZEKÖTVE/, "a korábbi kérés válasza felülírta az újabbat");
+  assert.deepEqual(reported, ["connected"]);
+  await page.unmount();
+});
+test("Garmin card: an answer after leaving the page writes nothing", async () => {
+  const lateGet = deferred(), reported = [];
+  mockFetch({ "/api/garmin": () => lateGet.promise });
+  const { GarminConnectionCard } = await load("/src/components/GarminConnectionCard.jsx");
+  const page = await mount(h(GarminConnectionCard, { onStatus: value => reported.push(value?.status) }));
+  await page.unmount();
+  await act(async () => lateGet.resolve(ok({ status: "connected", email_hint: "a•••@example.test" }))); await settle();
+  assert.deepEqual(reported, []);
+});
+const SERVER_DOWN = "Most nem érjük el a szervert. Próbáld újra pár perc múlva.";
+const lockedItems = host => [...host.querySelectorAll(".sidebar nav button.locked")];
+test("App: on a server error the locked menu items tell about the error, not the first sync", async () => {
+  const server = { next: fail(500) }, page = await app(server);
+  assert.equal(lockedItems(page.host).length, 7);
+  for (const node of lockedItems(page.host)) {
+    assert.equal(node.title, SERVER_DOWN);
+    assert.equal(node.getAttribute("aria-label"), `${node.textContent.trim()}, zárolva. ${SERVER_DOWN}`);
+    assert.doesNotMatch(`${node.title} ${node.getAttribute("aria-label")}`, /szinkron/i);
+  }
+  await assertAccessible(page.host);
+  server.next = noData(); await click(button(page.host, RETRY));
+  assert.match(content(page.host), /Első Garmin-szinkron/);
+  for (const node of lockedItems(page.host)) {
+    assert.equal(node.title, "Az első Garmin-szinkron után nyílik meg");
+    assert.equal(node.getAttribute("aria-label"), `${node.textContent.trim()}, zárolva`);
+  }
+  await page.unmount();
+});

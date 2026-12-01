@@ -161,6 +161,12 @@ try {
   if (lockedNav.map(node=>node.textContent.trim()).join(",")!=="Áttekintés,Naptár,Trendek,Cél,Összefüggések,Hol tartasz?,Napló"||!lockedNav.every(node=>node.disabled)) throw new Error("Hibás zárolt menüpontok: "+lockedNav.map(node=>node.textContent.trim()).join(","));
   if (document.querySelector(".sync-gate-action .primary")?.disabled) throw new Error("Csatlakoztatott Garmin-fióknál a szinkron gomb nem indítható.");
   if (!document.querySelector(".sidebar .profile")?.textContent.includes("Garmin csatlakoztatva")) throw new Error("Az oldalsáv nem a valós Garmin-állapotot mutatja.");
+  // The whole sidebar (logo, menu, profile, toggle), open and collapsed.
+  for (const state of ["kinyitva", "összecsukva"]) {
+    if (document.querySelector(".sidebar").classList.contains("collapsed") !== (state === "összecsukva")) throw new Error(`Az oldalsáv nincs ${state}.`);
+    await act(async () => assertAccessible(`oldalsáv ${state}`, document.querySelector(".sidebar")));
+    await act(async () => document.querySelector(".sidebar .collapse").click());
+  }
   await act(async () => gateRoot.unmount());
   dashboardAvailable=true;
   console.log("OK adatfüggő oldalak zárolása az első szinkronig");
