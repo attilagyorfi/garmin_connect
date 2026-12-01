@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import brandMarkUrl from "../assets/hybrid-athlete-mark-on-dark.svg";
-import { authRequest } from "../lib/api.js";
+import { authRequest, errorMessage } from "../lib/api.js";
 
 const TITLES={login:["ÜDV ÚJRA","Jelentkezz be","Bejelentkezés"],register:["MEGHÍVÓ","Hozd létre a fiókodat","Fiók létrehozása"],reset:["ÚJ JELSZÓ","Állíts be új jelszót","Jelszó mentése"],forgot:["ELFELEJTETT JELSZÓ","Kérj új jelszót","Levél küldése"]};
 const ACTIONS={reset:"reset_password",forgot:"request_password_reset"};
@@ -13,9 +13,9 @@ export function AuthScreen({onAuthenticated,notice=""}){const query=new URLSearc
   const switchMode=next=>{setMode(next);setError("");setMessage("");setUnverified(false)};
   const clearQuery=()=>window.history.replaceState(null,"",window.location.pathname);
   useEffect(()=>{if(query.get("auth")!=="verify"||!authToken||verifying.current)return;verifying.current=true;setBusy(true);setMessage("Megerősítjük az e-mail-címedet…");
-    authRequest({action:"verify_email",token:authToken}).then(result=>{clearQuery();onAuthenticated(result.user)}).catch(reason=>{clearQuery();setMessage("");setError(`${reason.message} Jelentkezz be, és kérj újat.`)}).finally(()=>setBusy(false))},[]);
-  const resend=async()=>{setBusy(true);setError("");try{const result=await authRequest({action:"resend_verification",email});setMessage(result.message);setUnverified(false)}catch(reason){setError(reason.message)}finally{setBusy(false)}};
-  const submit=async event=>{event.preventDefault();setBusy(true);setError("");setMessage("");setUnverified(false);try{const result=await authRequest({action:ACTIONS[mode]||mode,email,password,name,token:authToken,inviteToken});if(result.verificationRequired){clearQuery();setMode("login");setPassword("");setMessage(result.message)}else if(result.user){clearQuery();onAuthenticated(result.user)}else{setMessage(result.message||"A kérés sikeresen megtörtént.");if(mode==="reset"){window.history.replaceState(null,"",window.location.pathname);setMode("login");setPassword("")}if(mode==="forgot")setMode("login")}}catch(reason){setError(reason.message);setUnverified(reason.code==="email_unverified")}finally{setBusy(false)}};
+    authRequest({action:"verify_email",token:authToken}).then(result=>{clearQuery();onAuthenticated(result.user)}).catch(reason=>{clearQuery();setMessage("");setError(`${errorMessage(reason)} Jelentkezz be, és kérj újat.`)}).finally(()=>setBusy(false))},[]);
+  const resend=async()=>{setBusy(true);setError("");try{const result=await authRequest({action:"resend_verification",email});setMessage(result.message);setUnverified(false)}catch(reason){setError(errorMessage(reason))}finally{setBusy(false)}};
+  const submit=async event=>{event.preventDefault();setBusy(true);setError("");setMessage("");setUnverified(false);try{const result=await authRequest({action:ACTIONS[mode]||mode,email,password,name,token:authToken,inviteToken});if(result.verificationRequired){clearQuery();setMode("login");setPassword("");setMessage(result.message)}else if(result.user){clearQuery();onAuthenticated(result.user)}else{setMessage(result.message||"A kérés sikeresen megtörtént.");if(mode==="reset"){window.history.replaceState(null,"",window.location.pathname);setMode("login");setPassword("")}if(mode==="forgot")setMode("login")}}catch(reason){setError(errorMessage(reason));setUnverified(reason.code==="email_unverified")}finally{setBusy(false)}};
   const [eyebrow,title,action]=TITLES[mode];
   return <main className="auth-shell"><section className="auth-brand"><img src={brandMarkUrl} alt="Hybrid Athlete"/><span className="eyebrow">HYBRID ATHLETE</span><h1>A teljesítményed.<br/>Érthetően.</h1><p>A Garmin-adataidból megmondjuk, mit eddz ma, és hogyan fejlődsz.</p></section>
     <section className="auth-card card">{inviteToken&&mode!=="reset"&&<div className="auth-tabs"><button className={mode==="login"?"active":""} onClick={()=>switchMode("login")}>Bejelentkezés</button><button className={mode==="register"?"active":""} onClick={()=>switchMode("register")}>Fiók létrehozása</button></div>}
