@@ -40,6 +40,7 @@
 - elkészült: a lekért rekordok tételenkénti staging táblába kerülnek (`hybrid_sync_items`), a job-állapot nem hordozza a teljes nyers payloadot
 - elkészült: MFA bootstrap folyamat
 - elkészült: valós fiókos backfill-terhelésteszt Vercelen (13 hónap 4 perc 41 mp alatt, korlátozás nélkül)
+- elkészült: automatikus szinkron az app megnyitásakor, ha az utolsó sikeres szinkron hiányzik vagy 6 óránál régebbi; közös szinkronállapot a gombokkal, 15 perces szerveroldali minimális időköz (`force` a kézi gombnak), az utolsó sikeres időpont megmarad (`last_completed_at`), inkrementális edzéslapozás és wellness-ablak
 
 ## P5 – Személyes AI-asszisztens
 
