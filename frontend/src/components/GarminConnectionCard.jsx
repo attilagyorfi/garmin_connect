@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, LockKeyhole } from "lucide-react";
 
 const STATUS_LABEL={connected:"ÖSSZEKÖTVE",mfa_required:"KÓDRA VÁR",reauth_required:"KÖSD ÖSSZE ÚJRA"};
 
 // The Garmin password is only used for the login request; the server keeps an encrypted session token.
-export function GarminConnectionCard({onStatus}){const [status,setLocalStatus]=useState(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[mfaCode,setMfaCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),setStatus=value=>{setLocalStatus(value);onStatus?.(value)};
-  useEffect(()=>{fetch("/api/garmin").then(async response=>{const body=await response.json();if(!response.ok)throw new Error(body.error);setStatus(body)}).catch(reason=>setError(reason.message||"Nem sikerült betölteni a Garmin-kapcsolat állapotát. Próbáld újra pár perc múlva."))},[]);
-  const call=async(method,payload,after)=>{setBusy(true);setError("");try{const response=await fetch("/api/garmin",{method,headers:payload?{"Content-Type":"application/json"}:undefined,body:payload?JSON.stringify(payload):undefined}),body=await response.json();if(!response.ok)throw new Error(body.error);setStatus(body);after?.(body)}catch(reason){setError(reason.message)}finally{setBusy(false)}};
+// Only the latest request's answer counts: an older one, or one arriving after the card is gone (sign-out, account
+// switch), writes nothing, so it can never change the sidebar of the next account.
+export function GarminConnectionCard({onStatus}){const [status,setLocalStatus]=useState(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[mfaCode,setMfaCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),latest=useRef(0),setStatus=value=>{setLocalStatus(value);onStatus?.(value)};
+  useEffect(()=>{const request=++latest.current;fetch("/api/garmin").then(async response=>{const body=await response.json();if(!response.ok)throw new Error(body.error);if(request===latest.current)setStatus(body)}).catch(reason=>{if(request===latest.current)setError(reason.message||"Nem sikerült betölteni a Garmin-kapcsolat állapotát. Próbáld újra pár perc múlva.")});return()=>{latest.current+=1}},[]);
+  const call=async(method,payload,after)=>{const request=++latest.current,current=()=>request===latest.current;setBusy(true);setError("");try{const response=await fetch("/api/garmin",{method,headers:payload?{"Content-Type":"application/json"}:undefined,body:payload?JSON.stringify(payload):undefined}),body=await response.json();if(!response.ok)throw new Error(body.error);if(current()){setStatus(body);after?.(body)}}catch(reason){if(current())setError(reason.message)}finally{if(current())setBusy(false)}};
   const connect=event=>{event.preventDefault();call("POST",{email,password},body=>{if(body.status==="connected"){setPassword("");setMfaCode("")}})};
   const verifyMfa=event=>{event.preventDefault();call("POST",{action:"verify_mfa",code:mfaCode},()=>{setPassword("");setMfaCode("")})};
   const disconnect=()=>call("DELETE",null,()=>{setEmail("");setPassword("")});

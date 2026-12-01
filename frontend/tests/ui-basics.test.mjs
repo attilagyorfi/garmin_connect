@@ -32,7 +32,21 @@ test("Menü: every item keeps its name when the label is hidden", async () => {
     assert.deepEqual(menu(page.host).map(node => node.textContent.trim()), names);
     assert.deepEqual(menu(page.host).map(node => node.dataset.tour), ["Áttekintés", "Ma", "Naptár", "Trendek", "Cél", "Insights", "Hol tartasz?", "Napló", "Profil", "settings"]);
     assert.deepEqual([...page.host.querySelectorAll("[aria-current]")].map(node => [node.getAttribute("aria-label"), node.getAttribute("aria-current")]), [["Összefüggések", "page"]]);
-    await assertAccessible({ include: [["nav"], [".side-bottom"]] });
+    await assertAccessible(page.host.querySelector("aside.sidebar"));
+    await page.unmount();
+  }
+});
+test("Logó: the brand logo is a named image with the visible brand name, also when collapsed", async () => {
+  for (const collapsed of [false, true]) {
+    const page = await sidebar({ collapsed }), logo = page.host.querySelector(".sidebar .brand-logo");
+    assert.equal(logo.getAttribute("role"), "img");
+    assert.equal(logo.getAttribute("aria-label").toLowerCase(), "hybrid athlete");
+    if (!collapsed) assert.equal(logo.querySelector("strong").textContent.toLowerCase(), "hybrid athlete");
+    for (const inner of logo.querySelectorAll("img, svg")) {
+      assert.equal(inner.getAttribute("aria-hidden"), "true");
+      assert.ok(!inner.getAttribute("alt") && !inner.hasAttribute("aria-label") && !inner.hasAttribute("role"));
+    }
+    await assertAccessible(page.host.querySelector("aside.sidebar"));
     await page.unmount();
   }
 });
