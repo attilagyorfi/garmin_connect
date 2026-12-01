@@ -6,13 +6,14 @@ import { CoachingTips } from "../components/CoachingTips.jsx";
 import { Decision } from "../components/Decision.jsx";
 import { Heatmap } from "../components/Heatmap.jsx";
 import { MetricList } from "../components/ReadinessMetrics.jsx";
+import { errorMessage } from "../lib/api.js";
 import { budapestToday } from "../lib/overviewData.js";
 import { personalizeDashboard } from "../lib/personalize.js";
 import { useGarminSync } from "../lib/useGarminSync.js";
 
 export function TodayLive({profile,cloudState,onCloudPatch,onDataChanged}){
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(""),[whyOpen,setWhyOpen]=useState(false),[checkin,setCheckin]=useState(null);
-  const load=()=>fetch("/api/dashboard").then(async r=>{const text=await r.text();let body=null;try{body=JSON.parse(text)}catch{throw new Error("Nem sikerült betölteni az adatokat. Próbáld újra pár perc múlva.")}if(!r.ok)throw new Error(body?.error||"Nem sikerült betölteni az adatokat.");return body}).then(value=>{setData(value);setLoadError("")}).catch(e=>setLoadError(e.message||"Nem sikerült betölteni az adatokat.")).finally(()=>setLoading(false));
+  const load=()=>fetch("/api/dashboard").then(async r=>{const text=await r.text();let body=null;try{body=JSON.parse(text)}catch{throw new Error("Nem sikerült betölteni az adatokat. Próbáld újra pár perc múlva.")}if(!r.ok)throw new Error(body?.error||"Nem sikerült betölteni az adatokat.");return body}).then(value=>{setData(value);setLoadError("")}).catch(e=>setLoadError(errorMessage(e,"Nem sikerült betölteni az adatokat."))).finally(()=>setLoading(false));
   useEffect(()=>{load()},[]);
   const {syncing,job:syncJob,error:syncError,start:syncNow,resumeRunId}=useGarminSync({onCompleted:async()=>{await load();onDataChanged?.()}}),error=syncError||loadError;
   const checkinKey=budapestToday();useEffect(()=>{const cloud=cloudState?.checkins?.[checkinKey];if(cloud){setCheckin(cloud);localStorage.setItem(`hybrid-checkin-${checkinKey}`,JSON.stringify(cloud));return}try{setCheckin(JSON.parse(localStorage.getItem(`hybrid-checkin-${checkinKey}`)||"null"))}catch{setCheckin(null)}},[checkinKey,cloudState]);

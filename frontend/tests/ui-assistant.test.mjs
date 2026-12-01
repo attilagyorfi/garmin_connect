@@ -5,6 +5,7 @@ import { React, act, alerts, assertAccessible, button, click, close, deferred, f
 after(close);
 const { AssistantPanel } = await load("/src/components/AssistantPanel.jsx");
 const CUT = /megszakadt a kapcsolat/;
+const NETWORK = "Nem értük el a szervert. Ellenőrizd a netkapcsolatot, és próbáld újra.";
 const proposal = status => ({ id: "act-1", action: "upsert_plan", summary: "Holnapi könnyű futás", reason: "Teszt.", status, before: null, plan: { date: "2026-11-26", type: "Futás", title: "Zone 2 futás", duration: 40, intensity: "könnyű", rpe: 4 } });
 const state = (status, conversation) => ({ consent: true, memoryEnabled: true, memory: [], conversation: conversation || [{ role: "user", content: "Mit eddzek?" }, { role: "assistant", content: "Könnyű nap.", actions: [proposal(status)] }], usage: { questions: 1, limit: 15, remaining: 14, tokenBudgetLeft: true } });
 // The stream ends without a "done" event: the answer was cut off on the way.
@@ -90,7 +91,7 @@ test("a decision whose answer is lost on the way still refreshes the calendar, a
   const page = await panel({ get: () => ok(state(status)), post: () => { status = "applied"; throw new TypeError("Failed to fetch"); } }, { onPlansChanged: () => { plansChanged += 1; } });
   await click(button(page.host, "Jóváhagyom"));
   assert.equal(plansChanged, 1, "a Naptár nem töltötte újra a terveket");
-  assert.deepEqual(alerts(page.host), ["Failed to fetch"]);
+  assert.deepEqual(alerts(page.host), [NETWORK]);
   assert.match(page.host.querySelector(".assistant-proposal").textContent, /Bekerült a Naptárba/);
   await page.unmount();
 });
@@ -99,6 +100,6 @@ test("a lost answer keeps the original message even if refreshing the calendar f
   const page = await panel({ get: () => ok(state(status)), post: () => { status = "applied"; throw new TypeError("Failed to fetch"); } }, { onPlansChanged: async () => { plansChanged += 1; throw new Error("cloud-state-unavailable"); } });
   await click(button(page.host, "Jóváhagyom"));
   assert.equal(plansChanged, 1);
-  assert.deepEqual(alerts(page.host), ["Failed to fetch"]);
+  assert.deepEqual(alerts(page.host), [NETWORK]);
   await page.unmount();
 });
