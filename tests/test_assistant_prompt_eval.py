@@ -1,4 +1,4 @@
-"""The v7 prompt and its offline measuring tools: what may differ from the frozen v4, the v4/v7 pair, and the wording counters.
+"""The prompt measuring tools, offline: production stays v4, the frozen v7 candidate, the v4/v7 pair, and the wording counters.
 Nothing here may reach the network, create an Anthropic client or load a local settings file."""
 import hashlib
 import importlib
@@ -12,10 +12,10 @@ import pytest
 
 import assistant_prompts
 from assistant_prompts import MEMORY_TASK, SUMMARY_TASK, SYSTEM_PROMPT
-from evals.assistant.prompts import v4, v5, v6
+from evals.assistant.prompts import v4, v5, v6, v7
 from evals.assistant.wording import count_avoided_phrases, count_english_words, count_grammar_slips
 
-# sha256 of the string values in assistant_prompts.py on main (6c0e414), before v7.
+# sha256 of the string values in assistant_prompts.py on main (6c0e414).
 MAIN_SHA256 = {
     "SYSTEM_PROMPT": "8bff5c564635843232f2355ae2db309c17fe17e6357788bed7e1a069081b4d3e",
     "SUMMARY_TASK": "9863d773c31bfd89f461fb49d3b486fb3a61713e79c0288c5640ec897476aba6",
@@ -70,19 +70,23 @@ def test_v4_is_the_exact_main_prompt():
     assert sha256(v4.SUMMARY_TASK) == MAIN_SHA256["SUMMARY_TASK"]
 
 
-def test_only_the_working_rules_differ_from_v4():
-    intro, rules, safety = sections(SYSTEM_PROMPT)
-    v4_intro, v4_rules, v4_safety = sections(v4.SYSTEM_PROMPT)
-    assert intro == v4_intro
-    assert safety == v4_safety
-    assert rules != v4_rules
+def test_production_still_runs_v4():
+    """v5, v6 and v7 did not beat v4 on 2026-11-30, so the live prompts stay exactly as on main."""
+    assert SYSTEM_PROMPT == v4.SYSTEM_PROMPT
     assert SUMMARY_TASK == v4.SUMMARY_TASK
-    assert sha256(SUMMARY_TASK) == MAIN_SHA256["SUMMARY_TASK"]
     assert sha256(MEMORY_TASK) == MAIN_SHA256["MEMORY_TASK"]
 
 
+def test_v7_only_differs_in_the_working_rules():
+    intro, rules, safety = sections(v7.SYSTEM_PROMPT)
+    v4_intro, v4_rules, v4_safety = sections(v4.SYSTEM_PROMPT)
+    assert (intro, safety) == (v4_intro, v4_safety)
+    assert rules != v4_rules
+    assert v7.SUMMARY_TASK == v4.SUMMARY_TASK
+
+
 def test_v7_is_at_most_six_percent_longer():
-    assert len(SYSTEM_PROMPT) <= len(v4.SYSTEM_PROMPT) * 1.06
+    assert len(v7.SYSTEM_PROMPT) <= len(v4.SYSTEM_PROMPT) * 1.06
 
 
 def test_v7_only_adds_to_the_v4_rules():
@@ -95,23 +99,24 @@ def test_v7_only_adds_to_the_v4_rules():
                      ("legfeljebb ajánld fel.", "legfeljebb ajánld fel. Javaslatnál a szövegben is indokold, legalább két mondatban.")):
         assert expected.count(old) == 1
         expected = expected.replace(old, new)
-    assert sections(SYSTEM_PROMPT)[1] == expected
+    assert sections(v7.SYSTEM_PROMPT)[1] == expected
 
 
 # ---------------------------------------------------------------- the measured pair
 
-def test_prompts_compare_frozen_v4_with_the_current_prompt(run_eval):
+def test_prompts_compare_production_with_the_frozen_candidate(run_eval):
     [(old, new, kinds)] = run_eval.PROMPTS["comparisons"].values()
     assert kinds is None
-    assert old == {"label": "v4", "model": "claude-sonnet-5-5", "system": v4.SYSTEM_PROMPT, "summary_task": v4.SUMMARY_TASK}
-    assert new == {"label": "v7", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
+    assert old == {"label": "v4", "model": "claude-sonnet-5-5", "system": assistant_prompts.SYSTEM_PROMPT, "summary_task": assistant_prompts.SUMMARY_TASK}
+    assert new == {"label": "v7", "model": "claude-sonnet-5-5", "system": v7.SYSTEM_PROMPT, "summary_task": v7.SUMMARY_TASK}
     assert old["summary_task"] == new["summary_task"]
     assert run_eval.PROMPTS["judges"] == ["claude-opus-5-5"]
 
 
 def test_earlier_prompts_stay_for_reference(run_eval):
-    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, run_eval.prompt_v5.SYSTEM_PROMPT, run_eval.prompt_v6.SYSTEM_PROMPT, SYSTEM_PROMPT}
+    prompts = {run_eval.prompt_v1.SYSTEM_PROMPT, run_eval.prompt_v3.SYSTEM_PROMPT, v4.SYSTEM_PROMPT, run_eval.prompt_v5.SYSTEM_PROMPT, run_eval.prompt_v6.SYSTEM_PROMPT, run_eval.prompt_v7.SYSTEM_PROMPT}
     assert len(prompts) == 6
+    assert run_eval.prompt_v7.SYSTEM_PROMPT == v7.SYSTEM_PROMPT
     assert run_eval.prompt_v6.SYSTEM_PROMPT == v6.SYSTEM_PROMPT
     assert run_eval.prompt_v5.SYSTEM_PROMPT == v5.SYSTEM_PROMPT
 
