@@ -36,7 +36,7 @@ class handler(BaseHTTPRequestHandler):
                 return
             size = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(size)) if size else {}
-            body, status = advance_sync(user["id"], payload.get("run_id"))
+            body, status = advance_sync(user["id"], payload.get("run_id"), force=payload.get("force") is True)
         except GarminSyncError as exc:
             body, status = {"error": str(exc)}, 409
         except Exception:
