@@ -1,12 +1,13 @@
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { React, assertAccessible, close, dashboard, deferred, load, mockFetch, mount, ok, refresh, session, settle, testProfile } from "./helpers/ui.mjs";
+import { React, assertAccessible, click, close, dashboard, deferred, load, mockFetch, mount, ok, refresh, session, settle, testProfile, type } from "./helpers/ui.mjs";
 
 after(close);
 beforeEach(() => localStorage.clear());
 const h = React.createElement;
 const { goalKey, goalAdviceState } = await load("/src/lib/goalAdvice.js");
 const { GoalPage } = await load("/src/pages/GoalPage.jsx");
+const { App } = await load("/src/App.jsx");
 
 const marathon = { ...testProfile, goal: "Futóteljesítmény", eventType: "marathon", eventName: "Budapest Maraton", eventDate: "2027-02-17" };
 const advice = (profile, extra = {}) => ({
@@ -83,5 +84,57 @@ test("Cél page: old or thin data gives a cautious card", async () => {
 test("Cél page: no advice in the answer shows no card", async () => {
   const view = await page(testProfile, () => ok(withAdvice(null)));
   assert.equal(card(view.host), null);
+  await view.unmount();
+});
+
+test("Cél page: if the reload still brings advice for another goal, the card stops waiting and shows no old advice", async () => {
+  let calls = 0;
+  const view = await page(marathon, () => { calls += 1; return ok(withAdvice(advice(testProfile))); });
+  await settle();
+  const node = card(view.host);
+  assert.equal(calls, 2, "egyszer kérte újra");
+  assert.doesNotMatch(node.textContent, /FRISSÜL|Pár másodperc/);
+  assert.match(node.textContent, /KORÁBBI CÉL/);
+  assert.equal(node.querySelector('[role="status"]').textContent, "Ezt a tanácsot még a korábbi célodra írtuk. Mentsd újra a célt, vagy töltsd újra az oldalt.");
+  assert.doesNotMatch(node.textContent, /6,5 óra|28% erő|Ezt tedd most/);
+  assert.ok(node.classList.contains("cautious"));
+  await assertAccessible(node);
+  await view.unmount();
+});
+
+test("App: after a profile save the server's normalized profile is used, so the advice is ready", async () => {
+  localStorage.setItem("hybrid-onboarding-version", "2"); sessionStorage.setItem("hybrid-splash-shown", "1");
+  let serverProfile = testProfile;
+  const state = () => ({ profile: serverProfile, accent: "teal", checkins: {}, feedback: {}, plans: [], tour: { status: "done", version: 1 } });
+  const now = new Date().toISOString();
+  mockFetch({
+    "/api/auth": () => ok({ user: { id: "goal-advice-save", email: "goal-advice-save@example.test", name: "A" } }),
+    "/api/state": options => {
+      // The server keeps whole weekly hours (user_state.validate_profile).
+      if (options.method === "PATCH") { const patch = JSON.parse(options.body); if (patch.profile) serverProfile = { ...patch.profile, weeklyHours: Math.trunc(patch.profile.weeklyHours) }; }
+      return ok(state());
+    },
+    "/api/garmin": () => ok({ status: "connected", email_hint: "a•••@example.test" }),
+    "/api/dashboard": () => ok(withAdvice(advice(serverProfile))),
+    "/api/model": () => ok({}), "/api/sessions": () => ok({ sessions: [] }),
+    "/api/sync": () => ok({ status: "completed", progress: 100, completed_at: now, last_completed_at: now }),
+  });
+  const view = await mount(h(App));
+  await settle(60);
+  const nav = label => click([...view.host.querySelectorAll(".sidebar button")].find(node => node.textContent.trim() === label));
+  await nav("Profil");
+  await type(view.host.querySelector('input[aria-label="Heti edzésidő"]'), "7.5");
+  await click([...view.host.querySelectorAll("button")].find(node => node.textContent.trim() === "Profil mentése"));
+  await settle(60);
+  assert.equal(serverProfile.weeklyHours, 7);
+  assert.equal(JSON.parse(localStorage.getItem("hybrid-profile")).weeklyHours, 7, "a helyi profil nem a szerver normalizált értéke");
+  assert.notEqual(goalKey({ ...serverProfile, weeklyHours: 7.5 }), goalKey(serverProfile));
+  await nav("Cél");
+  await settle(60);
+  const node = card(view.host);
+  assert.ok(node, "nincs tanácskártya");
+  assert.match(node.querySelector("h2").textContent, /Ezt tedd most a célodért/);
+  assert.doesNotMatch(node.textContent, /FRISSÜL|KORÁBBI CÉL/);
+  assert.equal(node.querySelectorAll("li").length, 2);
   await view.unmount();
 });
