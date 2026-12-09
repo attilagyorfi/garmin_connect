@@ -103,3 +103,34 @@ test("a lost answer keeps the original message even if refreshing the calendar f
   assert.deepEqual(alerts(page.host), [NETWORK]);
   await page.unmount();
 });
+test("the suggested questions are plain Hungarian (VO2max may stay)", async () => {
+  const page = await panel({ get: () => ok(state("pending", [])), post: () => ok(state("pending", [])) });
+  const starters = [...page.host.querySelectorAll(".assistant-starters button")].map(node => node.textContent);
+  assert.ok(starters.includes("Mit jelent a mai terhelhetőségem?"));
+  for (const item of starters) assert.doesNotMatch(item.replace(/VO2max/g, ""), /readiness|[a-z]*(ness|ing|score|recovery|load|training|zone)\b/i, item);
+  await page.unmount();
+});
+test("a failed first load does not leave the header on loading, and reopening or retrying loads again", async () => {
+  let gets = 0, down = true;
+  const page = await panel({ get: () => { gets += 1; return down ? fail(503, { error: "Az Edzőtárs most nem elérhető." }) : ok(state("pending", [])); }, post: () => ok(state("pending", [])) });
+  const header = () => page.host.querySelector(".assistant-head small").textContent;
+  assert.equal(gets, 1);
+  assert.deepEqual(alerts(page.host), ["Az Edzőtárs most nem elérhető."]);
+  assert.doesNotMatch(header(), /Betöltés/);
+  await assertAccessible(page.host);
+  await click(button(page.host, "Próbáld újra"));
+  assert.equal(gets, 2);
+  assert.doesNotMatch(header(), /Betöltés/);
+  await click(page.host.querySelector('button[aria-label="Bezárás"]'));
+  await click(page.host.querySelector(".assistant-launcher"));
+  assert.equal(gets, 3, "újranyitáskor nem indult újra a betöltés");
+  assert.doesNotMatch(header(), /Betöltés/);
+  assert.equal(header(), "");
+  down = false;
+  await click(button(page.host, "Próbáld újra"));
+  assert.equal(gets, 4);
+  assert.deepEqual(alerts(page.host), []);
+  assert.ok(!button(page.host, "Próbáld újra"));
+  assert.match(header(), /Ma még 14\/15 kérdés/);
+  await page.unmount();
+});
