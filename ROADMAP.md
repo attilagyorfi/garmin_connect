@@ -108,6 +108,7 @@
 - magyar, szabályalapú deload/taper javaslat aktivált szabályokkal és volumencsökkentéssel
 - heti tervsablon a heti időkeret, a kardio–erő arány és a pihenőnap alapján
 - eseményspecifikus 28 napos táv-, szint-, hosszú edzés- és erőedzés-hiányok
+- elkészült (2026-12): célhoz igazított tanács a Cél oldalon. A szinkron a dashboard-pillanatképbe egy profilfüggetlen `goalInputs` blokkot ment (28 nap aktivitás, 14 nap terhelés), az `/api/dashboard` pedig minden olvasáskor a mentett profilból számolja a `goal_advice` mezőt (`goal_advice.py`, AI nélkül). Eseménycélnál visszaszámlálás, 28 napos hiányok és 21 napon belül visszaterhelés; túracélnál a hegyi felkészültség hiányai; általános célnál heti keret és erőarány. Régi vagy kevés adatnál óvatos szöveg. Célváltás után a kártya újratölt, és régi célra szóló tanácsot nem mutat.
 
 ## P3 – Mountain Readiness
 

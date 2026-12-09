@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler
 
 from auth_store import current_user
 from cloud_dashboard import NoDashboardData, dashboard_snapshot
+from goal_advice import goal_advice_for_user
 
 
 class handler(BaseHTTPRequestHandler):
@@ -14,7 +15,9 @@ class handler(BaseHTTPRequestHandler):
             if not user:
                 body, status = {"error": "Ehhez be kell jelentkezned."}, 401
             else:
-                body, status = dashboard_snapshot(user["id"]), 200
+                snapshot = dashboard_snapshot(user["id"])
+                # Built from the current saved profile on every read: a goal change needs no new sync.
+                body, status = {**snapshot, "goal_advice": goal_advice_for_user(user["id"], snapshot)}, 200
         except NoDashboardData:
             body, status = {"error": "Még nincs szinkronizált Garmin-adatod. Indíts szinkront.", "code": "no_dashboard_data"}, 404
         except Exception:
