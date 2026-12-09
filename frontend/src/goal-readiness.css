@@ -27,3 +27,4 @@
 .hike-fields label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
 /* data older than a week: the score stays visible but greyed out, so it does not read as today's */
 .goal-score.stale{filter:grayscale(1)}.goal-score.stale strong{color:#9b9e9c}.goal-components.stale i{filter:grayscale(1)}
+.goal-advice{grid-column:1/-1;padding:25px}.goal-advice h2{font-size:20px;margin:10px 0 14px}.goal-advice ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:0;padding:0;list-style:none}.goal-advice li{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #303231;border-radius:8px;background:#1d1f1e}.goal-advice li strong{font-family:'Geist Mono';font-size:22px;color:var(--accent-text)}.goal-advice li span,.goal-advice p{color:#c1c4c2;font-size:15px;line-height:1.5}.goal-advice.cautious li strong{color:#c1c4c2}

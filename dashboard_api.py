@@ -13,6 +13,7 @@ from analytics import build_daily_frames, explainable_readiness, red_flags, trai
 from benchmarks import athlete_benchmarks
 from garmin_profile import athlete_summary, is_strength_activity
 from garmin_sync import GarminSync, GarminSyncError, demo_data
+from goal_advice import goal_inputs_payload
 from tips import coaching_payload
 from storage import Database
 
@@ -183,6 +184,8 @@ def build_dashboard_payload(cache_dir: str | Path = "data", *, allow_demo: bool 
         "athlete": athlete,
         "benchmarks": benchmarks,
         "coaching": coaching_payload(wellness, activities, athlete, benchmarks, wellness.index[-1].date()),
+        # Profile-independent inputs for the goal advice; /api/dashboard builds the advice at read time from the current profile.
+        "goalInputs": goal_inputs_payload(wellness, activities),
     }
 
 
