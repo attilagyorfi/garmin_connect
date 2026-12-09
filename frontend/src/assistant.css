@@ -20,3 +20,4 @@
 @keyframes assistant-caret{to{visibility:hidden}}
 @media (prefers-reduced-motion:reduce){.assistant-message.streaming>:last-child::after{animation:none}}
 .assistant-paused{margin:0 14px 8px;padding:10px 12px;border:1px solid #5a4a22;border-radius:8px;background:#221d10;color:#f3dfa6}
+.assistant-retry{align-self:flex-start;margin:0 16px 14px;cursor:pointer}
