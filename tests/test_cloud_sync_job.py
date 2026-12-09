@@ -1,5 +1,5 @@
 import pytest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import cloud_sync_job
 from garmin_sync import WELLNESS_SCHEMA_VERSION
@@ -332,3 +332,173 @@ def test_missing_session_never_falls_back_to_server_credentials(monkeypatch, sto
     with pytest.raises(GarminSyncError, match="Nincs érvényes Garmin-belépőkulcsod"):
         _authenticated_sync("user-1", "run-1")
     assert built == []
+
+
+def _ago(**delta):
+    return (datetime.now().astimezone() - timedelta(**delta)).isoformat()
+
+
+def _completed_job(completed_at):
+    return {**_new_job(), "status": "completed", "phase": "completed", "progress": 100, "completed_at": completed_at}
+
+
+def _no_garmin(user_id, run_id):
+    raise AssertionError("Garmin must not be called")
+
+
+def test_recent_success_without_run_id_skips_the_run_and_never_calls_garmin(monkeypatch):
+    finished = _ago(minutes=5)
+    saved, store = {cloud_sync_job.SYNC_JOB_KEY: _completed_job(finished)}, FakeStore()
+    _wire_advance(monkeypatch, saved, store, _no_garmin)
+    body, status = advance_sync("user")
+    assert status == 200
+    assert body["skipped"] == "recent" and body["status"] == "completed"
+    assert body["completed_at"] == finished and body["last_completed_at"] == finished
+    assert saved[cloud_sync_job.SYNC_JOB_KEY]["completed_at"] == finished  # the stored job is untouched
+
+
+def test_force_starts_a_new_run_even_right_after_a_success(monkeypatch):
+    calls = []
+
+    class Client:
+        def get_activities(self, offset, limit):
+            calls.append(offset)
+            return []
+
+    finished = _ago(minutes=5)
+    saved, store = {cloud_sync_job.SYNC_JOB_KEY: _completed_job(finished)}, FakeStore()
+    _wire_advance(monkeypatch, saved, store, lambda user_id, run_id: Sync(Client()))
+    body, status = advance_sync("user", force=True)
+    assert status == 202 and "skipped" not in body and calls == [0]
+    assert body["last_completed_at"] == finished
+
+
+def test_success_older_than_the_minimum_interval_starts_a_new_run(monkeypatch):
+    class Client:
+        def get_activities(self, offset, limit):
+            return []
+
+    saved, store = {cloud_sync_job.SYNC_JOB_KEY: _completed_job(_ago(minutes=20))}, FakeStore()
+    _wire_advance(monkeypatch, saved, store, lambda user_id, run_id: Sync(Client()))
+    body, status = advance_sync("user")
+    assert status == 202 and "skipped" not in body
+
+
+def test_running_job_without_run_id_is_continued_not_skipped(monkeypatch):
+    calls = []
+
+    class Client:
+        def get_activities(self, offset, limit):
+            calls.append(offset)
+            return []
+
+    running = {**_new_job(_ago(minutes=2)), "activity_offset": 100}
+    saved, store = {cloud_sync_job.SYNC_JOB_KEY: running}, FakeStore()
+    _wire_advance(monkeypatch, saved, store, lambda user_id, run_id: Sync(Client()))
+    body, status = advance_sync("user")
+    assert status == 202 and "skipped" not in body
+    assert body["run_id"] == running["run_id"] and calls == [100]
+
+
+def test_raw_cache_synced_at_counts_for_jobs_without_a_stored_success(monkeypatch):
+    saved = {cloud_sync_job.RAW_CACHE_KEY: {"synced_at": _ago(minutes=3), "activities": []}}
+    _wire_advance(monkeypatch, saved, FakeStore(), _no_garmin)
+    body, status = advance_sync("user")
+    assert status == 200 and body["skipped"] == "recent"
+
+
+def test_failed_new_run_keeps_the_previous_success_time(monkeypatch):
+    class Client:
+        def get_activities(self, offset, limit):
+            raise GarminSyncError("A Garmin elutasította a kérést.")
+
+    finished = _ago(hours=8)
+    saved, store = {cloud_sync_job.SYNC_JOB_KEY: _completed_job(finished)}, FakeStore()
+    _wire_advance(monkeypatch, saved, store, lambda user_id, run_id: Sync(Client()))
+    body, status = advance_sync("user")
+    assert status == 409 and body["status"] == "failed"
+    assert body["last_completed_at"] == finished
+    assert cloud_sync_job.sync_status("user")["last_completed_at"] == finished
+    # The next fresh run carries it on as well.
+    body, _ = advance_sync("user")
+    assert body["last_completed_at"] == finished
+
+
+def test_incremental_run_stops_paging_at_the_first_cached_activity():
+    pages = []
+    today = date.today().isoformat()
+
+    class Client:
+        def get_activities(self, offset, limit):
+            pages.append(offset)
+            fresh = [{"activityId": 300 - index, "activityType": {"typeKey": "running"}, "startTimeLocal": f"{today} 07:00:00"} for index in range(99)]
+            return fresh + [{"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeLocal": "2020-01-01 07:00:00"}]
+
+    base = {"activities": [{"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeLocal": "2020-01-01 07:00:00"}]}
+    job = _new_job(_ago(days=1))
+    _advance_activities(job, Sync(Client()), FakeStore(base))
+    assert pages == [0]
+    assert job["phase"] == "hr_zones" and job["activity_overlap"] is True
+    assert "1" not in job["hr_zone_ids"] and len(job["hr_zone_ids"]) == 99
+    # Wellness restarts shortly before the last good sync, not from 2020.
+    assert job["earliest_date"] == (date.today() - timedelta(days=3)).isoformat()
+
+
+def test_full_run_without_previous_success_keeps_paging_past_cached_activities():
+    class Client:
+        def get_activities(self, offset, limit):
+            return [{"activityId": offset + index, "activityType": {"typeKey": "running"}} for index in range(100)] if offset == 0 else []
+
+    job = _new_job()
+    _advance_activities(job, Sync(Client()), FakeStore({"activities": [{"activityId": 0}]}))
+    assert job["phase"] == "activities" and job["activity_offset"] == 100
+
+
+def test_incremental_run_skips_lookups_for_cached_activities_and_finalize_keeps_old_data(monkeypatch):
+    today = date.today().isoformat()
+    old_day = "2020-01-01"
+    base = {
+        "activities": [
+            {"activityId": 1, "activityType": {"typeKey": "running"}, "startTimeLocal": f"{old_day} 07:00:00"},
+            {"activityId": 2, "activityType": {"typeKey": "strength_training"}, "startTimeLocal": f"{today} 05:00:00"},
+        ],
+        "wellness": [{"date": old_day, "metric_schema_version": WELLNESS_SCHEMA_VERSION, "hrv": 50}],
+    }
+    zone_calls, set_calls = [], []
+
+    class Client:
+        def get_activities(self, offset, limit):
+            return [
+                {"activityId": 9, "activityType": {"typeKey": "running"}, "startTimeLocal": f"{today} 08:00:00"},
+                {"activityId": 8, "activityType": {"typeKey": "strength_training"}, "startTimeLocal": f"{today} 07:00:00"},
+                {"activityId": 2, "activityType": {"typeKey": "strength_training"}, "startTimeLocal": f"{today} 05:00:00"},
+            ]
+
+        def get_activity_hr_in_timezones(self, activity_id):
+            zone_calls.append(activity_id)
+            return []
+
+        def get_activity_exercise_sets(self, activity_id):
+            set_calls.append(activity_id)
+            return {}
+
+    store = FakeStore(base)
+    job = _new_job(_ago(hours=7))
+    sync = Sync(Client())
+    _advance_activities(job, sync, store)
+    _advance_hr_zones(job, sync, store)
+    _advance_strength_sets(job, sync, store)
+    assert zone_calls == ["9"] and set_calls == ["8"]
+    assert "new_activity_ids" not in job
+
+    saved = {}
+    monkeypatch.setattr(cloud_sync_job, "build_dashboard_payload", lambda directory: {"ok": True})
+    monkeypatch.setattr(cloud_sync_job, "save_user_json", lambda user_id, key, value, db=None: saved.__setitem__(key, value))
+    store.user_id, store.db = "user", None
+    store.clear = lambda all_runs=False: None
+    store.stage("wellness", {today: {"date": today, "metric_schema_version": WELLNESS_SCHEMA_VERSION}})
+    cloud_sync_job._finalize(job, store)
+    raw = saved[cloud_sync_job.RAW_CACHE_KEY]
+    assert {str(item["activityId"]) for item in raw["activities"]} == {"1", "2", "8", "9"}
+    assert [item["date"] for item in raw["wellness"]] == [old_day, today]
+    assert job["last_completed_at"] == job["completed_at"]

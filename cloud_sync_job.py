@@ -28,6 +28,8 @@ HR_ZONE_CHUNK = 8
 STRENGTH_SET_CHUNK = 8
 WELLNESS_CHUNK = 5
 MAX_TRANSIENT_RETRIES = 6
+# A run without run_id right after a successful one only returns that result, to spare Garmin.
+MIN_SYNC_INTERVAL = timedelta(minutes=15)
 RETRYABLE_MARKERS = (
     "429", "rate limit", "too many requests", "timeout", "timed out", "temporarily", "átmenetileg",
     "connection reset", "connection aborted", "connection error", "remote end closed",
@@ -115,7 +117,7 @@ def _public(job: dict[str, Any] | None) -> dict[str, Any]:
         "run_id", "status", "phase", "progress", "message", "activities_fetched",
         "activity_offset", "hr_zones_done", "hr_zones_total", "strength_sets_done", "strength_sets_total", "wellness_done",
         "wellness_total", "started_at", "updated_at", "completed_at", "partial_errors",
-        "retry_count", "retry_after_seconds", "next_retry_at", "resumable",
+        "retry_count", "retry_after_seconds", "next_retry_at", "resumable", "last_completed_at",
     ) if job.get(key) is not None}
 
 
@@ -123,8 +125,32 @@ def sync_status(user_id: str) -> dict[str, Any]:
     return _public(load_user_json(user_id, SYNC_JOB_KEY))
 
 
-def _new_job() -> dict[str, Any]:
-    return {
+def _parse_time(value: Any) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.astimezone()
+
+
+def _last_completed_at(user_id: str, current: dict[str, Any] | None, db: Any) -> str | None:
+    """The last successful sync: kept on the job record, else the raw cache's synced_at (older jobs)."""
+    if current:
+        value = current.get("completed_at") if current.get("status") == "completed" else None
+        value = value or current.get("last_completed_at")
+        if value:
+            return str(value)
+    raw = load_user_json(user_id, RAW_CACHE_KEY, db) or {}
+    return str(raw["synced_at"]) if raw.get("synced_at") else None
+
+
+def _is_recent(value: str | None, window: timedelta) -> bool:
+    moment = _parse_time(value)
+    return moment is not None and datetime.now().astimezone() - moment < window
+
+
+def _new_job(last_completed_at: str | None = None) -> dict[str, Any]:
+    job = {
         "run_id": uuid.uuid4().hex,
         "status": "running",
         "phase": "activities",
@@ -138,6 +164,10 @@ def _new_job() -> dict[str, Any]:
         "started_at": _now(),
         "updated_at": _now(),
     }
+    if last_completed_at:
+        # Survives a failed run, so the time of the last good data is never lost.
+        job["last_completed_at"] = last_completed_at
+    return job
 
 
 def _is_retryable_error(exc: BaseException) -> bool:
@@ -241,15 +271,46 @@ def _advance_activities(job: dict[str, Any], sync: GarminSync, store: SyncStore)
     page = client.get_activities(offset, ACTIVITY_PAGE_SIZE)
     if not isinstance(page, list):
         raise GarminSyncError("A Garmin ismeretlen formában küldte az edzéseidet, nem tudtuk beolvasni. Próbáld újra később.")
-    store.stage("activity", {str(item["activityId"]): item for item in page if isinstance(item, dict) and item.get("activityId") is not None})
+    fetched = {str(item["activityId"]): item for item in page if isinstance(item, dict) and item.get("activityId") is not None}
+    store.stage("activity", fetched)
     job["activity_offset"] = offset + len(page)
     job["activities_fetched"] = job["activity_offset"]
-    if page and len(page) >= ACTIVITY_PAGE_SIZE:
+    base: dict[str, Any] | None = None
+    # After a successful sync, the newest-first paging can stop at the first activity already cached.
+    if job.get("last_completed_at") and not job.get("activity_overlap"):
+        base = store.base_raw()
+        if _activity_ids(base) & set(fetched):
+            job["activity_overlap"] = True
+    if page and len(page) >= ACTIVITY_PAGE_SIZE and not job.get("activity_overlap"):
         job.update(progress=min(30, 2 + (offset // ACTIVITY_PAGE_SIZE + 1) * 2), message=f"{job['activities_fetched']} edzésed megvan. Jönnek a régebbiek…")
         return
-    activities = _merged_activities(store)
-    candidates = [item for item in activities if _is_cardio(item) and item.get("activityId") and item.get("hr_zone_minutes") is None]
-    job.update(phase="hr_zones", hr_zone_ids=[str(item["activityId"]) for item in candidates], hr_zones_total=len(candidates), hr_zones_done=0, earliest_date=_earliest_activity_date(activities).isoformat(), progress=32, message="Letöltjük az edzéseid pulzuszónáit…")
+    base = store.base_raw() if base is None else base
+    activities = _merged_activities(store, base)
+    earliest = _earliest_activity_date(activities)
+    if job.get("activity_overlap"):
+        job["new_activity_ids"] = sorted(set(store.staged("activity")) - _activity_ids(base))
+        earliest = _incremental_wellness_start(job, base, earliest)
+    candidates = [item for item in activities if _is_cardio(item) and item.get("activityId") and item.get("hr_zone_minutes") is None and _is_new_in_run(job, item)]
+    job.update(phase="hr_zones", hr_zone_ids=[str(item["activityId"]) for item in candidates], hr_zones_total=len(candidates), hr_zones_done=0, earliest_date=earliest.isoformat(), progress=32, message="Letöltjük az edzéseid pulzuszónáit…")
+
+
+def _activity_ids(raw: dict[str, Any]) -> set[str]:
+    return {str(item["activityId"]) for item in raw.get("activities", []) if isinstance(item, dict) and item.get("activityId") is not None}
+
+
+def _is_new_in_run(job: dict[str, Any], activity: dict[str, Any]) -> bool:
+    """In an incremental run only activities missing from the cache get per-activity lookups."""
+    return "new_activity_ids" not in job or str(activity.get("activityId")) in job["new_activity_ids"]
+
+
+def _incremental_wellness_start(job: dict[str, Any], base: dict[str, Any], earliest: date) -> date:
+    """Days before the last good sync are already cached; finalize keeps them. Older metric schemas still refetch all."""
+    if any(item.get("metric_schema_version") != WELLNESS_SCHEMA_VERSION for item in base.get("wellness", []) if isinstance(item, dict)):
+        return earliest
+    last = _parse_time(job.get("last_completed_at"))
+    if last is None:
+        return earliest
+    return max(earliest, last.date() - timedelta(days=2))
 
 
 def _advance_hr_zones(job: dict[str, Any], sync: GarminSync, store: SyncStore) -> None:
@@ -269,7 +330,7 @@ def _advance_hr_zones(job: dict[str, Any], sync: GarminSync, store: SyncStore) -
         job.update(progress=32 + round(12 * done / max(1, len(ids))), message=f"Pulzuszónák: {done}/{len(ids)} edzés.")
         return
     job.pop("hr_zone_ids", None)
-    candidates = strength_set_candidates(_merged_activities(store))
+    candidates = [activity_id for activity_id in strength_set_candidates(_merged_activities(store)) if _is_new_in_run(job, {"activityId": activity_id})]
     job.update(phase="strength_sets", strength_set_ids=candidates, strength_sets_total=len(candidates), strength_sets_done=0, progress=44, message="Letöltjük az erőedzéseid sorozatait…")
 
 
@@ -289,6 +350,7 @@ def _advance_strength_sets(job: dict[str, Any], sync: GarminSync, store: SyncSto
         job.update(progress=44 + round(6 * done / max(1, len(ids))), message=f"Erőedzések sorozatai: {done}/{len(ids)} edzés.")
         return
     job.pop("strength_set_ids", None)
+    job.pop("new_activity_ids", None)
     job.update(phase="profile", progress=50, message="Letöltjük a VO2max-értékedet, a testösszetételedet és a sportprofilodat…")
 
 
@@ -351,7 +413,8 @@ def _finalize(job: dict[str, Any], store: SyncStore) -> None:
     save_user_json(store.user_id, RAW_CACHE_KEY, raw, store.db)
     save_user_json(store.user_id, DASHBOARD_KEY, dashboard, store.db)
     store.clear()
-    job.update(status="completed", phase="completed", progress=100, message="Elkészült a teljes Garmin-előzményed szinkronja.", completed_at=_now(), updated_at=_now())
+    completed_at = _now()
+    job.update(status="completed", phase="completed", progress=100, message="Elkészült a teljes Garmin-előzményed szinkronja.", completed_at=completed_at, last_completed_at=completed_at, updated_at=completed_at)
 
 
 REAUTH_MARKERS = ("hitelesítési hiba", "mfa szükséges")
@@ -375,7 +438,7 @@ def _authenticated_sync(user_id: str, run_id: str) -> GarminSync:
     return sync
 
 
-def advance_sync(user_id: str, run_id: str | None = None) -> tuple[dict[str, Any], int]:
+def advance_sync(user_id: str, run_id: str | None = None, force: bool = False) -> tuple[dict[str, Any], int]:
     with sync_lock(user_id) as db:
         if db is None:
             raise GarminSyncError("Már fut egy szinkron. Várj egy kicsit, aztán próbáld újra.")
@@ -386,7 +449,17 @@ def advance_sync(user_id: str, run_id: str | None = None) -> tuple[dict[str, Any
         resumable = bool(current) and "raw" not in current and (
             current.get("status") == "running" or (current.get("status") == "failed" and bool(run_id))
         )
-        job = (_resume_failed_job(current) if current.get("status") == "failed" else current) if resumable else _new_job()
+        if resumable:
+            job = _resume_failed_job(current) if current.get("status") == "failed" else current
+        else:
+            last_completed_at = _last_completed_at(user_id, current, db)
+            if not run_id and not force and _is_recent(last_completed_at, MIN_SYNC_INTERVAL):
+                return {
+                    "status": "completed", "phase": "completed", "progress": 100, "skipped": "recent",
+                    "completed_at": last_completed_at, "last_completed_at": last_completed_at,
+                    "message": "Nemrég frissültek az adataid, most nem kérünk újat a Garmintól.",
+                }, 200
+            job = _new_job(last_completed_at)
         store = SyncStore(db, user_id, job["run_id"])
         if not resumable:
             store.clear(all_runs=True)
