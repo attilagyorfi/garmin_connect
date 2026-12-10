@@ -9,7 +9,7 @@ const BUSY = { error: "Már fut egy szinkron. Várj egy kicsit, aztán próbáld
 const { App } = await load("/src/App.jsx");
 const { resetGarminSync, syncFollowTiming } = await load("/src/lib/useGarminSync.js");
 const DEFAULT_TIMING = { ...syncFollowTiming };
-afterEach(() => Object.assign(syncFollowTiming, DEFAULT_TIMING));
+afterEach(() => { resetGarminSync(); Object.assign(syncFollowTiming, DEFAULT_TIMING); });
 
 // The other tab is only visible through the server: GET /api/sync shows its run, and a POST meets its lock.
 const app = async ({ user, status, post }) => {
@@ -124,5 +124,40 @@ test("Sync follow: switching accounts stops following", async () => {
   await settle(100);
   assert.equal(page.calls.gets, gets, "no polling for the previous account");
   assert.deepEqual(page.calls.posts, [{ run_id: "r5" }]);
+  await page.unmount();
+});
+
+// Two tabs opened together: the other tab holds the lock, but its first step has not saved the new run yet.
+const OLD = { status: "completed", run_id: "old", phase: "completed", progress: 100, completed_at: "2020-01-01T08:00:00Z", last_completed_at: "2020-01-01T08:00:00Z", updated_at: "2020-01-01T08:00:00Z" };
+
+test("Sync follow: while only the previous finished run is visible, the original request is repeated, never with the old run_id", async () => {
+  Object.assign(syncFollowTiming, { pollMs: 20, stallMs: 60000, maxMs: 60000 });
+  const refresh = listenRefresh();
+  let tries = 0;
+  const page = await app({ user: "follow-old-run", status: () => OLD, post: body => {
+    if (body.run_id === "old") return fail(409, { error: "Ez a szinkron már nem érvényes. Indíts újat." });
+    tries += 1;
+    if (tries <= 2) return fail(409, BUSY);
+    return ok({ status: body.run_id ? "completed" : "running", run_id: "new", phase: "activities", progress: 50, updated_at: `t${tries}` });
+  } });
+  await waitFor(() => refresh.count >= 1);
+  assert.deepEqual(page.calls.posts, [{}, {}, {}, { run_id: "new" }]);
+  assert.equal(refresh.count, 1);
+  assert.deepEqual(alerts(page.host), []);
+  refresh.stop();
+  await page.unmount();
+});
+
+test("Sync follow: a new run that finished between two status reads refreshes the data without another sync", async () => {
+  Object.assign(syncFollowTiming, { pollMs: 20, stallMs: 60000, maxMs: 60000 });
+  const refresh = listenRefresh(), done = new Date().toISOString();
+  let gets = 0;
+  const page = await app({ user: "follow-missed-run", status: () => (gets += 1) === 1 ? OLD : { ...OLD, run_id: "new", completed_at: done, last_completed_at: done, updated_at: done }, post: () => fail(409, BUSY) });
+  await waitFor(() => refresh.count >= 1);
+  await settle(80);
+  assert.deepEqual(page.calls.posts, [{}], "the finished run is not started again");
+  assert.equal(refresh.count, 1);
+  assert.deepEqual(alerts(page.host), []);
+  refresh.stop();
   await page.unmount();
 });

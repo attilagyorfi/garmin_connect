@@ -44,7 +44,7 @@ async function follow(current, since) {
 // A manual run sends force, so the server's minimum interval never blocks the button. An automatic run never shows errors.
 async function run(initialRunId, auto) {
   if (state.syncing) return;
-  const current = generation;
+  const current = generation, knownRunId = state.job?.run_id;
   setState({ syncing: true, error: "", auto });
   let runId = initialRunId, followSince = null;
   try {
@@ -58,9 +58,11 @@ async function run(initialRunId, auto) {
         const followed = await follow(current, followSince);
         if (!followed) return;
         body = followed.value;
-        if (body.run_id) runId = body.run_id;
-        // A stalled run is taken over with its run_id; a lock held without a visible run is asked again.
-        if (body.status === "running" || (!followed.seenRunning && !initialRunId)) continue;
+        // A stalled run is taken over with its run_id.
+        if (body.status === "running") { runId = body.run_id; continue; }
+        // The other tab has the lock but has not saved its new run yet: the status still shows the job known before.
+        // Its run_id is over, so the original request is repeated instead.
+        if (!initialRunId && !followed.seenRunning && body.run_id === knownRunId) continue;
         if (body.status !== "completed" && body.status !== "failed") break;
       } else {
         if (body?.run_id) { setState({ job: body }); runId = body.run_id; }
