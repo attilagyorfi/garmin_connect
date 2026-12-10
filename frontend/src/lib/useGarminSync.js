@@ -88,7 +88,7 @@ async function run(initialRunId, auto, observed = null) {
         if (body.status === "running") { runId = body.run_id; continue; }
         // The other tab has the lock but has not saved its new run yet: the status still shows the job known before.
         // Its run_id is over, so the original request is repeated instead.
-        if (fresh && !followed.seenRunning && body.run_id === knownRunId) continue;
+        if (fresh && !followed.seenRunning && (body.run_id || null) === knownRunId) continue;
         if (body.status !== "completed" && body.status !== "failed") break;
       }
       if (body.status === "completed") {
