@@ -16,22 +16,58 @@ const snapshot = () => state;
 export function resetGarminSync(userId = null) { generation += 1; owner = userId; loading = null; autoTried = false; setState({ syncing: false, job: null, error: "", auto: false }); }
 export function claimGarminSync(userId) { if (owner === null) owner = userId; else if (owner !== userId) resetGarminSync(userId); }
 
+// While another tab drives the run, the server answers "sync_busy". This tab then follows the run from its status
+// and only steps it itself once the status stops moving for stallMs (that tab was closed). maxMs caps the following.
+export const syncFollowTiming = { pollMs: 3000, stallMs: 90000, maxMs: 30 * 60 * 1000 };
+const SYNC_BUSY = "sync_busy";
+
+async function follow(current, since) {
+  let mark = null, movedAt = Date.now(), seenRunning = false;
+  while (Date.now() - since < syncFollowTiming.maxMs) {
+    await wait(syncFollowTiming.pollMs);
+    if (current !== generation) return null;
+    const value = await fetch("/api/sync").then(r => r.ok ? r.json() : null).catch(() => null);
+    if (current !== generation) return null;
+    if (!value) continue;
+    setState({ job: value });
+    if (value.status !== "running") return { value, seenRunning };
+    seenRunning = true;
+    const next = [value.run_id, value.updated_at, value.phase, value.progress, value.retry_after_seconds].join("|");
+    if (next !== mark) { mark = next; movedAt = Date.now(); }
+    else if (Date.now() - movedAt >= syncFollowTiming.stallMs) return { value, seenRunning };
+  }
+  throw new Error("A szinkron a vártnál tovább tart. Töltsd újra az oldalt pár perc múlva.");
+}
+
 // Drives the resumable /api/sync job step by step. The server schedules back-off on Garmin rate limits
 // (retry_after_seconds); a run that still failed keeps its progress and can be continued with its run_id.
 // A manual run sends force, so the server's minimum interval never blocks the button. An automatic run never shows errors.
 async function run(initialRunId, auto) {
   if (state.syncing) return;
-  const current = generation;
+  const current = generation, knownRunId = state.job?.run_id;
   setState({ syncing: true, error: "", auto });
-  let runId = initialRunId;
+  let runId = initialRunId, followSince = null;
   try {
     for (let step = 0; step < 20000; step += 1) {
       const r = await fetch("/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(runId ? { run_id: runId } : auto ? {} : { force: true }) }), text = await r.text();
       if (current !== generation) return;
       let body = null;
       try { body = JSON.parse(text); } catch { if (r.status === 404 || /page could not be found|doctype/i.test(text)) throw new Error("Ezen az előnézeten még nem működik a Garmin-szinkron."); throw new Error("A szinkron hibás választ kapott. Próbáld újra pár perc múlva."); }
-      if (body?.run_id) { setState({ job: body }); runId = body.run_id; }
-      if (!r.ok && r.status !== 202) throw new Error(body?.error || body?.message || `Nem sikerült a szinkron (${r.status}). Próbáld újra pár perc múlva.`);
+      if (r.status === 409 && body?.code === SYNC_BUSY) {
+        followSince ??= Date.now();
+        const followed = await follow(current, followSince);
+        if (!followed) return;
+        body = followed.value;
+        // A stalled run is taken over with its run_id.
+        if (body.status === "running") { runId = body.run_id; continue; }
+        // The other tab has the lock but has not saved its new run yet: the status still shows the job known before.
+        // Its run_id is over, so the original request is repeated instead.
+        if (!initialRunId && !followed.seenRunning && body.run_id === knownRunId) continue;
+        if (body.status !== "completed" && body.status !== "failed") break;
+      } else {
+        if (body?.run_id) { setState({ job: body }); runId = body.run_id; }
+        if (!r.ok && r.status !== 202) throw new Error(body?.error || body?.message || `Nem sikerült a szinkron (${r.status}). Próbáld újra pár perc múlva.`);
+      }
       if (body.status === "completed") {
         // A skipped run ("recent") changed nothing, so there is nothing to reload.
         if (!body.skipped) { window.dispatchEvent(new Event("hybrid-dashboard-refresh")); await Promise.all([...completedHandlers].map(handler => handler())); }

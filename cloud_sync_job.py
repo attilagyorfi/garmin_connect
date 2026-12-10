@@ -37,6 +37,12 @@ RETRYABLE_MARKERS = (
 )
 
 
+class SyncBusyError(GarminSyncError):
+    """Another request holds the user's sync lock; the client can follow that run instead of showing an error."""
+
+    code = "sync_busy"
+
+
 def _now() -> str:
     return datetime.now().astimezone().isoformat()
 
@@ -441,7 +447,7 @@ def _authenticated_sync(user_id: str, run_id: str) -> GarminSync:
 def advance_sync(user_id: str, run_id: str | None = None, force: bool = False) -> tuple[dict[str, Any], int]:
     with sync_lock(user_id) as db:
         if db is None:
-            raise GarminSyncError("Már fut egy szinkron. Várj egy kicsit, aztán próbáld újra.")
+            raise SyncBusyError("Már fut egy szinkron. Várj egy kicsit, aztán próbáld újra.")
         current = load_user_json(user_id, SYNC_JOB_KEY, db)
         if run_id and (not current or current.get("run_id") != run_id):
             raise GarminSyncError("Ez a szinkron már nem érvényes. Indíts újat.")

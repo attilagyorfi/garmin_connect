@@ -136,7 +136,29 @@ def test_general_hybrid_goal_compares_weekly_frame_and_strength_share():
     body = texts(advice)
     assert "Az elmúlt 4 hétben átlag heti 3,5 órát edzettél, a kereted 8 óra. Ha belefér, tegyél be hetente még egy edzést." in body
     assert "Az edzésidőd 14%-a volt erőedzés, a célod 30%. Hetente egy állóképességi edzést cserélj erőedzésre." in body
+    assert "napon edzettél" not in body  # 16 training days in 28: a new session still fits
     assert_clean(advice)
+
+
+def test_near_daily_training_below_the_frame_lengthens_a_session_instead_of_adding_one():
+    # 27 sessions on 25 different days, 5.5 hours a week against an 8-hour frame, much more strength than planned.
+    strength = [(offset, "Strength / Functional", 50, 0, 0, 0) for offset in range(0, 15)]
+    cardio = [(offset, "Cardio", 47.5, 7.0, 0, 0) for offset in [*range(15, 25), 2, 3]]
+    block = activities(strength + cardio)
+    assert len(block) == 27 and block["date"].nunique() == 25
+    advice = build_goal_advice(BASE, block, frame(), today=TODAY)
+    body = texts(advice)
+    assert "Az elmúlt 4 hétben átlag heti 5,5 órát edzettél, a kereted 8 óra. 28 napból 25 napon edzettél, ezért ne tegyél be újat." in body
+    assert "Inkább egy könnyű állóképességi edzésedet nyújtsd meg hetente 10-15 perccel." in body
+    assert "Ha belefér" not in body and "erőedzésedet nyújtsd" not in body
+    assert "Több az erő a tervezettnél. Egy erőedzés helyett menj el egy könnyű futásra." in body
+    assert_clean(advice)
+
+    # The same near-daily rhythm with too little strength lengthens a strength session, in line with the ratio advice.
+    light = activities([(offset, "Cardio", 45, 7.0, 0, 0) for offset in range(0, 18)] + [(offset, "Strength / Functional", 30, 0, 0, 0) for offset in range(18, 22)])
+    body = texts(build_goal_advice(BASE, light, frame(), today=TODAY))
+    assert "28 napból 22 napon edzettél" in body and "Inkább egy erőedzésedet nyújtsd meg" in body
+    assert "Hetente egy állóképességi edzést cserélj erőedzésre." in body
 
 
 def test_stale_data_says_so_and_gives_no_confident_advice():

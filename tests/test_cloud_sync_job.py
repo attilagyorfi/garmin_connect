@@ -1,12 +1,17 @@
+import importlib.util
+import json
 import pytest
 from datetime import date, datetime, timedelta
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import Mock
 
 import cloud_sync_job
 from garmin_sync import WELLNESS_SCHEMA_VERSION
 from cloud_sync_job import (
     _advance_activities, _advance_hr_zones, _advance_profile, _advance_strength_sets, _advance_wellness, _authenticated_sync,
     MAX_TRANSIENT_RETRIES, _earliest_activity_date, _is_retryable_error, _merged_activities, _new_job, _public,
-    _resume_failed_job, _schedule_retry, advance_sync,
+    _resume_failed_job, _schedule_retry, SyncBusyError, advance_sync,
 )
 from garmin_sync import GarminSyncError
 
@@ -502,3 +507,48 @@ def test_incremental_run_skips_lookups_for_cached_activities_and_finalize_keeps_
     assert {str(item["activityId"]) for item in raw["activities"]} == {"1", "2", "8", "9"}
     assert [item["date"] for item in raw["wellness"]] == [old_day, today]
     assert job["last_completed_at"] == job["completed_at"]
+
+
+def _sync_endpoint(monkeypatch):
+    spec = importlib.util.spec_from_file_location("sync_endpoint", Path(__file__).parents[1] / "api" / "sync.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "current_user", lambda headers: {"id": "user"})
+    return module
+
+
+def _post_sync(module, payload):
+    raw = json.dumps(payload).encode("utf-8")
+    handler = object.__new__(module.handler)
+    handler.headers = {"Content-Length": str(len(raw))}
+    handler.rfile = BytesIO(raw)
+    handler._send = Mock()
+    handler.do_POST()
+    return handler._send.call_args.args
+
+
+def test_held_sync_lock_answers_409_with_the_sync_busy_code(monkeypatch):
+    module = _sync_endpoint(monkeypatch)
+    monkeypatch.setattr(cloud_sync_job, "sync_lock", lambda user_id: _Lock(None))
+    with pytest.raises(SyncBusyError) as caught:
+        advance_sync("user", "run-1")
+    assert isinstance(caught.value, GarminSyncError) and caught.value.code == "sync_busy"
+    body, status = _post_sync(module, {"run_id": "run-1"})
+    assert status == 409 and body["code"] == "sync_busy" and body["error"]
+
+
+def test_other_409_answers_carry_no_sync_busy_code(monkeypatch):
+    module = _sync_endpoint(monkeypatch)
+    saved = {cloud_sync_job.SYNC_JOB_KEY: {"run_id": "current", "status": "running", "phase": "activities"}}
+    _wire_advance(monkeypatch, saved, FakeStore(), _no_garmin)
+    body, status = _post_sync(module, {"run_id": "stale"})
+    assert status == 409 and "code" not in body and "nem érvényes" in body["error"]
+
+    class Client:
+        def get_activities(self, offset, limit):
+            raise GarminSyncError("A Garmin elutasította a kérést.")
+
+    saved.clear()
+    _wire_advance(monkeypatch, saved, FakeStore(), lambda user_id, run_id: Sync(Client()))
+    body, status = _post_sync(module, {"force": True})
+    assert status == 409 and body["status"] == "failed" and "code" not in body

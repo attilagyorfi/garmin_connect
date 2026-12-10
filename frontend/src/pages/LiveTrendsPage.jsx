@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { DecisionTranslation } from "../components/DecisionTranslation.jsx";
 import { PageHeader } from "../components/PageHeader.jsx";
 import { useDashboardState } from "../lib/api.js";
+import { isInDays, lastDays } from "../lib/dates.js";
 import { budapestToday } from "../lib/overviewData.js";
 import { buildTrainingInterpretation, summarizeTrainingPeriods } from "../lib/periods.js";
 
@@ -11,7 +12,7 @@ const COLORS=["#23766b","var(--accent)","#3b82f6","#f59e0b","#ef4444"];
 
 export function LiveTrendsPage({profile}){const {status,data}=useDashboardState(),[range,setRange]=useState("90 nap"),days=RANGES.find(([label])=>label===range)[1],today=budapestToday();
   const rawPoints=(data?.trends||[]).slice(-Math.max(2,Math.ceil(days/7))),points=rawPoints.map(x=>({...x,week:new Date(`${x.date}T12:00:00`).toLocaleDateString("hu-HU",{month:"short",day:"numeric"})})),current=rawPoints.at(-1),previous=rawPoints.at(-2)||current,delta=key=>current&&previous?Math.round((Number(current[key]||0)-Number(previous[key]||0))*10)/10:null;
-  const from=new Date(`${today}T12:00:00`);from.setDate(from.getDate()-days+1);const fromIso=from.toISOString().slice(0,10),periodSessions=(data?.sessions||[]).filter(item=>item.date>=fromIso&&item.date<=today),weeklyFrequency=Math.round(periodSessions.length/(days/7)*10)/10;
+  const period=lastDays(today,days),periodSessions=(data?.sessions||[]).filter(item=>isInDays(item.date,period)),weeklyFrequency=Math.round(periodSessions.length/(days/7)*10)/10;
   let feedback={};try{feedback=JSON.parse(localStorage.getItem("hybrid-activity-feedback")||"{}")}catch{}
   const rpes=periodSessions.map(item=>feedback[item.id]?.rpe).filter(Boolean),averageRpe=rpes.length?Math.round(rpes.reduce((sum,value)=>sum+value,0)/rpes.length*10)/10:null,zoneValues=Array.isArray(data?.zones)?data.zones:null,total=zoneValues?zoneValues.reduce((a,b)=>a+b,0):0,eventDays=profile.eventDate?Math.ceil((new Date(profile.eventDate)-new Date())/86400000):null;
   const hu=(value,digits=1)=>Number(value).toLocaleString("hu-HU",{maximumFractionDigits:digits}),summaries=[[current?hu(current.ctl||0,0):"—","CTL",delta("ctl")],[current?hu(current.atl||0,0):"—","ATL",delta("atl")],[current?hu(current.tsb||0):"—","TSB",delta("tsb")],[status==="ready"?hu(weeklyFrequency):"—","EDZÉS / HÉT",null],[averageRpe!=null?hu(averageRpe):"—","ÁTLAGOS RPE",null]];
