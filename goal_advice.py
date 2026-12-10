@@ -19,6 +19,8 @@ from analytics import deload_taper_recommendation, event_preparation_analysis, m
 
 
 ACTIVITY_DAYS, FRAME_DAYS, STALE_AFTER_DAYS, MIN_ACTIVITIES = 28, 14, 7, 4
+# Training on 5 or more days a week on average (20 of 28 days): more time should come from longer sessions, not new ones.
+BUSY_TRAINING_DAYS = 20
 ACTIVITY_COLUMNS = ["activity_id", "date", "modality", "duration_min", "distance_km", "ascent_m", "descent_m"]
 FRAME_COLUMNS = ["hybrid_load", "hybrid_tsb", "hrv", "resting_hr", "sleep_score"]
 CARDIO, STRENGTH = "Cardio", "Strength / Functional"
@@ -256,7 +258,13 @@ def _general_points(profile: dict[str, Any], activities: pd.DataFrame) -> list[d
     strength_minutes = float(activities.loc[activities["modality"] == STRENGTH, "duration_min"].sum()) if not activities.empty else 0.0
     actual_hours = total / 4 / 60
     share = round(strength_minutes / total * 100) if total else 0
-    if actual_hours < weekly_hours * 0.8:
+    training_days = int(activities["date"].dt.normalize().nunique()) if not activities.empty else 0
+    if actual_hours < weekly_hours * 0.8 and training_days >= BUSY_TRAINING_DAYS:
+        # Near-daily training leaves no free day for a new session; a longer one fits better. With much strength
+        # work the ratio advice below asks for more cardio, so the longer session is cardio too, and vice versa.
+        longer = "egy erőedzésedet" if share < strength_target - 10 else "egy könnyű állóképességi edzésedet" if share > strength_target + 10 else "egy könnyű edzésedet"
+        frame_advice = f"28 napból {training_days} napon edzettél, ezért ne tegyél be újat. Inkább {longer} nyújtsd meg hetente 10-15 perccel."
+    elif actual_hours < weekly_hours * 0.8:
         frame_advice = "Ha belefér, tegyél be hetente még egy edzést."
     elif actual_hours > weekly_hours * 1.15:
         frame_advice = "Ez több a tervezettnél. Most ne emeld tovább."

@@ -39,6 +39,8 @@ class handler(BaseHTTPRequestHandler):
             body, status = advance_sync(user["id"], payload.get("run_id"), force=payload.get("force") is True)
         except GarminSyncError as exc:
             body, status = {"error": str(exc)}, 409
+            if getattr(exc, "code", None):
+                body["code"] = exc.code
         except Exception:
             body, status = {"error": "Váratlan hiba miatt megszakadt a szinkron. Próbáld újra pár perc múlva."}, 500
         self._send(body, status)

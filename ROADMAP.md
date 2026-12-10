@@ -25,6 +25,7 @@
 - elkészült: véletlen, lejáró munkamenet HttpOnly + SameSite cookie-ban
 - elkészült: profil, terv, check-in, Garmin-cache, dashboard és szinkronállapot elkülönítése `user_id` szerint
 - elkészült: felhasználónkénti szinkronzár
+- elkészült (2026-12): két nyitott lap és a szinkron. A foglalt zárra a `POST /api/sync` 409-es válasza `code: "sync_busy"` jelzést ad (`SyncBusyError`), a zár változatlan. A másik lap ilyenkor nem mutat hibát, hanem a `GET /api/sync` alapján követi a futást és a haladást, a végén ugyanúgy frissít, mint a saját futásnál. Ha a futás egy ideig nem halad (a másik lap bezárult), ugyanazzal a `run_id`-vel átveszi. A követésnek felső korlátja van.
 - elkészült: jelszó-visszaállítás (adminlink és önkiszolgáló e-mail) és belépési próbálkozások korlátozása
 - elkészült: e-mail-megerősítés regisztráció után
 - elkészült: felhasználónkénti, Fernet-titkosított Garmin-kapcsolat; a jelszó nem kerül vissza a klienshez
@@ -108,6 +109,8 @@
 - magyar, szabályalapú deload/taper javaslat aktivált szabályokkal és volumencsökkentéssel
 - heti tervsablon a heti időkeret, a kardio–erő arány és a pihenőnap alapján
 - eseményspecifikus 28 napos táv-, szint-, hosszú edzés- és erőedzés-hiányok
+- elkészült (2026-12): a célhoz igazított tanács figyeli az edzésnapokat. Ha 28 napból legalább 20 napon volt edzés, és a heti idő a keret alatt marad, nem új edzést javasol, hanem egy meglévő óvatos meghosszabbítását, az erőarány-tanáccsal összhangban.
+- elkészült (2026-12): pontos 28 napos ablak a Cél oldalon. A közös `lastDays`/`isInDays` segéd (`lib/dates.js`) dátumszövegként hasonlít, így az első nap csak dátumos edzése is beleszámít, minden időzónában. A Terhelés és forma oldal időszaka is erre állt át.
 - elkészült (2026-12): célhoz igazított tanács a Cél oldalon. A szinkron a dashboard-pillanatképbe egy profilfüggetlen `goalInputs` blokkot ment (28 nap aktivitás, 14 nap terhelés), az `/api/dashboard` pedig minden olvasáskor a mentett profilból számolja a `goal_advice` mezőt (`goal_advice.py`, AI nélkül). Eseménycélnál visszaszámlálás, 28 napos hiányok és 21 napon belül visszaterhelés; túracélnál a hegyi felkészültség hiányai; általános célnál heti keret és erőarány. Régi vagy kevés adatnál óvatos szöveg. Célváltás után a kártya újratölt, és régi célra szóló tanácsot nem mutat.
 
 ## P3 – Mountain Readiness
