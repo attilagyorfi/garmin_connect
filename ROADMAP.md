@@ -26,6 +26,7 @@
 - elkészült: profil, terv, check-in, Garmin-cache, dashboard és szinkronállapot elkülönítése `user_id` szerint
 - elkészült: felhasználónkénti szinkronzár
 - elkészült (2026-12): két nyitott lap és a szinkron. A foglalt zárra a `POST /api/sync` 409-es válasza `code: "sync_busy"` jelzést ad (`SyncBusyError`), a zár változatlan. A másik lap ilyenkor nem mutat hibát, hanem a `GET /api/sync` alapján követi a futást és a haladást, a végén ugyanúgy frissít, mint a saját futásnál. Ha a futás egy ideig nem halad (a másik lap bezárult), ugyanazzal a `run_id`-vel átveszi. A követésnek felső korlátja van.
+- elkészült (2026-12): a nyitva lévő lap észreveszi a máshol indított szinkront. Amikor újra láthatóvá válik vagy fókuszt kap, legfeljebb 30 másodpercenként egyszer friss `GET /api/sync` kérést küld. Futó szinkront a meglévő követéssel mutat, saját lépés nélkül. Máshol befejezett újabb szinkron után egyszer frissíti az adatokat, változatlan állapotnál nem tölt újra. Hibát nem mutat, és új szinkront nem indít. Új indításkor az első válaszig semleges „Indul a szinkron…” állapot látszik a régi 100% helyett, folytatáskor megmarad a haladás.
 - elkészült: jelszó-visszaállítás (adminlink és önkiszolgáló e-mail) és belépési próbálkozások korlátozása
 - elkészült: e-mail-megerősítés regisztráció után
 - elkészült: felhasználónkénti, Fernet-titkosított Garmin-kapcsolat; a jelszó nem kerül vissza a klienshez

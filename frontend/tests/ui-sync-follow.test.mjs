@@ -161,3 +161,20 @@ test("Sync follow: a new run that finished between two status reads refreshes th
   refresh.stop();
   await page.unmount();
 });
+
+test("Sync follow: at the very first sync there is no earlier run; the original request is repeated and the data refreshes", async () => {
+  Object.assign(syncFollowTiming, { pollMs: 20, stallMs: 60000, maxMs: 60000 });
+  const refresh = listenRefresh();
+  let tries = 0;
+  const page = await app({ user: "follow-first-run", status: () => ({ status: "idle", progress: 0 }), post: body => {
+    tries += 1;
+    if (tries <= 2) return fail(409, BUSY);
+    return ok({ status: body.run_id ? "completed" : "running", run_id: "first", phase: "activities", progress: 50, updated_at: `t${tries}` });
+  } });
+  await waitFor(() => refresh.count >= 1);
+  assert.deepEqual(page.calls.posts, [{}, {}, {}, { run_id: "first" }]);
+  assert.equal(refresh.count, 1);
+  assert.deepEqual(alerts(page.host), []);
+  refresh.stop();
+  await page.unmount();
+});

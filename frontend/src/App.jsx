@@ -9,7 +9,7 @@ import { DATA_PAGES, SyncGate } from "./components/SyncGate.jsx";
 import { accentOptions } from "./lib/accents.js";
 import { fetchCloudState, mergeCloudState, patchCloudState } from "./lib/api.js";
 import { useModalAccessibility } from "./lib/modalA11y.js";
-import { autoStartGarminSync, claimGarminSync, loadGarminSync, resetGarminSync, useGarminSyncState } from "./lib/useGarminSync.js";
+import { autoStartGarminSync, claimGarminSync, loadGarminSync, resetGarminSync, useGarminSyncState, watchGarminSync } from "./lib/useGarminSync.js";
 import { defaultProfile, readProfile } from "./lib/profile.js";
 import { AuthScreen } from "./pages/AuthScreen.jsx";
 import { AuthLinkNotice, pendingAuthLink } from "./components/AuthLinkNotice.jsx";
@@ -50,6 +50,8 @@ export function App(){
   const garminSync=useGarminSyncState();
   useEffect(()=>{if(!user)return;claimGarminSync(user.id);loadGarminSync()},[user?.id]);
   useEffect(()=>{if(user)autoStartGarminSync(garminStatus)},[user?.id,garminStatus?.status]);
+  // A sync started or finished in another tab or device shows up when this tab is seen again.
+  useEffect(()=>{if(user&&garminStatus?.status==="connected")return watchGarminSync()},[user?.id,garminStatus?.status]);
   useEffect(()=>{if(!user)return;let activeRequest=true;setDataReady(null);checkData();fetch("/api/garmin").then(response=>response.ok?response.json():null).then(value=>{if(activeRequest)setGarminStatus(value)}).catch(()=>{});return()=>{activeRequest=false;dataCheck.current+=1}},[user?.id]);
   const signedOut=(notice="")=>{resetGarminSync();setAuthNotice(notice);setUser(null);setCloudState(null);setDataReady(null);setGarminStatus(null);setActive("Ma")},logout=async()=>{await fetch("/api/auth",{method:"DELETE"}).catch(()=>{});signedOut()};
   const navigate=(page,context={})=>{setPageContext(context);setActive(page)},openPage=page=>navigate(page);const pages={"Áttekintés":<OverviewPage profile={profile} onDataChanged={checkData}/>,"Ma":<TodayLive profile={profile} cloudState={cloudState} onCloudPatch={saveCloudPatch} onDataChanged={checkData}/>,"Naptár":<PersistentCalendarPage key={pageContext.calendarDate||"today"} profile={profile} cloudState={cloudState} onCloudPatch={saveCloudPatch} initialDate={pageContext.calendarDate} onNavigate={navigate}/>,"Trendek":<LiveTrendsPage profile={profile}/>,"Cél":<GoalPage key={pageContext.openAdaptive?"adaptive":"goal"} profile={profile} onEdit={()=>navigate("Profil")} cloudState={cloudState} onCloudPatch={saveCloudPatch} onNavigate={navigate} initialAdaptiveOpen={Boolean(pageContext.openAdaptive)}/>,"Insights":<InsightsPage profile={profile}/>,"Hol tartasz?":<BenchmarksPage/>,"Napló":<LiveJournalPage profile={profile} cloudState={cloudState} onCloudPatch={saveCloudPatch} initialActivityId={pageContext.journalActivityId} onNavigate={navigate}/>,"Profil":<ProfilePage profile={profile} onSave={saveProfileCloud}/>,"Beállítások":<SettingsPage accent={accent} onAccent={applyAccentCloud} profile={profile} onProfileSave={saveProfileCloud} user={user} onLogout={logout} garminStatus={garminStatus} onGarminStatus={setGarminStatus} onPasswordChanged={signedOut} onAccountDeleted={notice=>{setOnboarded(false);signedOut(notice)}} onStartTour={()=>setTourOpen(true)}/>};
