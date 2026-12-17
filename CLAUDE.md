@@ -27,8 +27,9 @@ Magyar nyelvű edzésdöntés-támogató alkalmazás hibrid sportolóknak (futá
 
 ## Munkamenet
 
-- Minden változás külön ágon készül, PR-ral; a PR-t a felhasználó mergeli. Merge után a helyi `main` frissítése és az ág törlése csak akkor, ha a PR állapota tényleg `MERGED`.
-- Commit/PR csak a felhasználó kérésére.
+- Minden változás külön ágon készül, PR-ral. Merge után a helyi `main` frissítése és az ág törlése csak akkor, ha a PR állapota tényleg `MERGED`.
+- Interaktív munkamenetben commit/PR csak a felhasználó kérésére, és a PR-t a felhasználó mergeli.
+- Az éjszakai felhős fejlesztés (2026-12-17-i döntés) a `docs/BACKLOG.md` legfelső nyitott tételén dolgozik: PR-t nyit, egy független felülvizsgáló agent átnézi, és zöld CI után automatikusan mergel. Kivétel, amit mindig a felhasználó mergel: adatbázis-séma, fizetés, jogosultság és hitelesítés, adattörlés, éles környezeti változó, valamint a `[JÓVÁHAGYÁS]` jelölésű tételek.
 
 ## Szövegezés – természetes magyar
 
