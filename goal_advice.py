@@ -114,7 +114,7 @@ def _clean(value: Any) -> Any:
 def goal_inputs_payload(wellness: pd.DataFrame, activities: pd.DataFrame) -> dict[str, Any]:
     """The profile-independent inputs the advice needs, stored with the dashboard snapshot at sync time."""
     end = wellness.index[-1].normalize() if not wellness.empty else pd.Timestamp(budapest_today())
-    recent = activities[activities["date"] >= end - pd.Timedelta(days=ACTIVITY_DAYS - 1)] if not activities.empty else activities
+    recent = activities[activities["date"] >= end - pd.Timedelta(ACTIVITY_DAYS - 1, unit="D")] if not activities.empty else activities
     rows = []
     for _, row in recent.sort_values("date").iterrows():
         rows.append({
@@ -313,7 +313,7 @@ def build_goal_advice(
     profile, checkins, feedback = profile or {}, checkins or {}, feedback or {}
     today = today or budapest_today()
     kind = goal_kind(profile)
-    window_start = pd.Timestamp(today) - pd.Timedelta(days=ACTIVITY_DAYS - 1)
+    window_start = pd.Timestamp(today) - pd.Timedelta(ACTIVITY_DAYS - 1, unit="D")
     recent = activities[(activities["date"] >= window_start) & (activities["date"] <= pd.Timestamp(today))] if not activities.empty else activities
     latest, age = _freshness(activities, frame, today)
     status = "missing" if latest is None else "stale" if age > STALE_AFTER_DAYS else "sparse" if len(recent) < MIN_ACTIVITIES else "fresh"
