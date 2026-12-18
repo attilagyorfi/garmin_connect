@@ -1,6 +1,7 @@
 """Goal-aligned advice: built from fixture frames, no network, no AI."""
 import json
 import re
+import warnings
 from datetime import date, timedelta
 from io import BytesIO
 from unittest.mock import Mock
@@ -185,6 +186,15 @@ def test_no_data_at_all_is_cautious():
     assert_clean(advice)
 
 
+def test_date_windows_use_an_explicit_unit():
+    """NumPy deprecates unit-less timedeltas; a NumPy upgrade must not break the advice windows."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*'generic' unit for NumPy timedelta", category=DeprecationWarning)
+        fresh = build_goal_advice(marathon(70), running_block(), frame(), today=TODAY)
+        missing = build_goal_advice(marathon(70), activities([]), frame(days=0), today=TODAY)
+    assert fresh["dataStatus"] == "fresh" and missing["dataStatus"] == "missing"
+
+
 def test_goal_inputs_round_trip_through_the_snapshot_payload():
     wellness, acts = build_daily_frames(demo_data(120), {})
     inputs = json.loads(json.dumps(goal_inputs_payload(wellness, acts)))
@@ -192,8 +202,8 @@ def test_goal_inputs_round_trip_through_the_snapshot_payload():
     assert inputs["referenceDate"] == end.date().isoformat()
     assert len(inputs["frame"]) == 14 and set(inputs["frame"][0]) == {"date", "hybrid_load", "hybrid_tsb", "hrv", "resting_hr", "sleep_score"}
     assert inputs["activities"] and set(inputs["activities"][0]) == {"activityId", "date", "modality", "durationMin", "distanceKm", "ascentM", "descentM"}
-    assert all(item["date"] >= (end - pd.Timedelta(days=27)).date().isoformat() for item in inputs["activities"])
-    assert len(inputs["activities"]) == int((acts["date"] >= end - pd.Timedelta(days=27)).sum())
+    assert all(item["date"] >= (end - pd.Timedelta(27, unit="D")).date().isoformat() for item in inputs["activities"])
+    assert len(inputs["activities"]) == int((acts["date"] >= end - pd.Timedelta(27, unit="D")).sum())
     rebuilt, rebuilt_frame = frames_from_inputs(inputs)
     assert list(rebuilt.columns) == goal_advice.ACTIVITY_COLUMNS and len(rebuilt_frame) == 14
     advice = build_goal_advice(marathon(70), rebuilt, rebuilt_frame, today=end.date())

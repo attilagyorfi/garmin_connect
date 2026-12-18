@@ -493,7 +493,7 @@ def weekly_summary(frame: pd.DataFrame, activities: pd.DataFrame, flags: list[di
 def weekly_report_markdown(summary: dict[str, Any], week_end: Any, decision: dict[str, Any], flags: list[dict[str, str]]) -> str:
     """Create a portable Hungarian weekly report without sensitive credentials."""
     end = pd.Timestamp(week_end).date()
-    start = end - pd.Timedelta(days=6)
+    start = end - pd.Timedelta(6, unit="D")
     change = "nincs összehasonlítási alap" if summary.get("change_pct") is None else f"{summary['change_pct']:+d}%"
     load_label = "Garmin aktivitási terhelések összege" if summary.get("load_source") == "garmin_activity_training_load" else "Hybrid terhelésbecslés"
     lines = [
@@ -586,7 +586,7 @@ def deload_taper_recommendation(frame: pd.DataFrame, goals: list[dict[str, Any]]
         values = recent.get(column, pd.Series(dtype=float)).dropna()
         if len(values) >= 5 and direction * (values.tail(3).mean() - values.head(3).mean()) > threshold:
             rules.append(rule)
-    recent_checkins = [value for day, value in (checkins or {}).items() if pd.Timestamp(day) >= now - pd.Timedelta(days=7)]
+    recent_checkins = [value for day, value in (checkins or {}).items() if pd.Timestamp(day) >= now - pd.Timedelta(7, unit="D")]
     if sum(int(item.get("motivation", 5)) <= 2 for item in recent_checkins) >= 2:
         rules.append("alacsony_motiváció")
     recent_feedback = [value for value in (feedback or {}).values() if value.get("rpe") is not None]
@@ -607,7 +607,7 @@ def event_preparation_analysis(goal: dict[str, Any], activities: pd.DataFrame, t
     now = pd.Timestamp(today or pd.Timestamp.today()).normalize()
     event_day = pd.Timestamp(goal["event_date"]).normalize() if goal.get("event_date") else None
     days_left = (event_day - now).days if event_day is not None else None
-    recent = activities[activities["date"] >= now - pd.Timedelta(days=28)] if not activities.empty else activities
+    recent = activities[activities["date"] >= now - pd.Timedelta(28, unit="D")] if not activities.empty else activities
     modalities = recent.get("modality", pd.Series(index=recent.index, dtype=str))
     cardio = recent[modalities == "Cardio"]
     strength_count = int((modalities == "Strength / Functional").sum())
@@ -631,7 +631,7 @@ def event_preparation_analysis(goal: dict[str, Any], activities: pd.DataFrame, t
 
 def weekly_plan_template(goal: dict[str, Any], week_start: Any) -> list[dict[str, Any]]:
     """Create a weekly structure constrained by time, ratio, and rest day."""
-    start = pd.Timestamp(week_start).normalize() - pd.Timedelta(days=pd.Timestamp(week_start).weekday())
+    start = pd.Timestamp(week_start).normalize() - pd.Timedelta(pd.Timestamp(week_start).weekday(), unit="D")
     day_names = ["hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat", "vasárnap"]
     rest_index = day_names.index(goal.get("rest_day", "vasárnap")) if goal.get("rest_day") in day_names else 6
     total_minutes = max(60, round(float(goal.get("weekly_hours") or 7) * 60))
@@ -643,7 +643,7 @@ def weekly_plan_template(goal: dict[str, Any], week_start: Any) -> list[dict[str
     plans = []
     for position, day_index in enumerate(available[:session_count]):
         is_cardio = position < cardio_sessions
-        plans.append({"planned_date": str((start + pd.Timedelta(days=day_index)).date()), "modality": "Cardio" if is_cardio else "Strength / Functional", "duration_min": base_duration, "intensity": "magas" if is_cardio and position == cardio_sessions - 1 else "közepes", "purpose": "Eseményspecifikus állóképesség" if is_cardio else "Teljes testes erő", "target_rpe": 7 if is_cardio and position == cardio_sessions - 1 else 5, "note": "Heti sablonból generálva"})
+        plans.append({"planned_date": str((start + pd.Timedelta(day_index, unit="D")).date()), "modality": "Cardio" if is_cardio else "Strength / Functional", "duration_min": base_duration, "intensity": "magas" if is_cardio and position == cardio_sessions - 1 else "közepes", "purpose": "Eseményspecifikus állóképesség" if is_cardio else "Teljes testes erő", "target_rpe": 7 if is_cardio and position == cardio_sessions - 1 else 5, "note": "Heti sablonból generálva"})
     return plans
 
 
@@ -652,7 +652,7 @@ def mountain_readiness(activities: pd.DataFrame, feedback: dict[str, dict[str, A
     now, feedback, goal = pd.Timestamp(today or pd.Timestamp.today()).normalize(), feedback or {}, goal or {}
     if activities.empty:
         return {"score": None, "confidence": "alacsony", "components": [], "metrics": {}, "gaps": ["nincs aktivitási adat"]}
-    recent = activities[(activities["date"] >= now - pd.Timedelta(days=27)) & (activities["date"] <= now)].copy()
+    recent = activities[(activities["date"] >= now - pd.Timedelta(27, unit="D")) & (activities["date"] <= now)].copy()
     cardio = recent[recent["modality"] == "Cardio"]
     daily = cardio.groupby("date").agg(distance_km=("distance_km", "sum"), ascent_m=("ascent_m", "sum"), duration_min=("duration_min", "sum")) if not cardio.empty else pd.DataFrame()
     back_to_back = int(sum((daily.index[index] - daily.index[index - 1]).days == 1 and daily.iloc[index - 1].duration_min >= 60 and daily.iloc[index].duration_min >= 60 for index in range(1, len(daily))))
@@ -687,7 +687,7 @@ def mountain_weekly_trends(activities: pd.DataFrame, feedback: dict[str, dict[st
     if activities.empty:
         return pd.DataFrame(columns=columns), []
     data = activities.copy().sort_values("date")
-    data = data[data["date"] >= data["date"].max() - pd.Timedelta(weeks=weeks)]
+    data = data[data["date"] >= data["date"].max() - pd.Timedelta(weeks, unit="W")]
     data["week"] = data["date"].dt.to_period("W-MON").astype(str)
     data["pack_kg"] = [float((feedback or {}).get(str(activity_id), {}).get("pack_kg") or 0) for activity_id in data["activity_id"]]
     weekly = data.groupby("week", as_index=False).agg(distance_km=("distance_km", "sum"), ascent_m=("ascent_m", "sum"), descent_m=("descent_m", "sum"), duration_min=("duration_min", "sum"), pack_kg_max=("pack_kg", "max")).tail(weeks)
@@ -707,7 +707,7 @@ def mountain_weekly_trends(activities: pd.DataFrame, feedback: dict[str, dict[st
 def multiday_readiness(activities: pd.DataFrame, wellness: pd.DataFrame, feedback: dict[str, dict[str, Any]] | None = None, today: Any | None = None) -> dict[str, Any]:
     """Estimate preparation for consecutive long days from observable training exposure."""
     now = pd.Timestamp(today or (activities["date"].max() if not activities.empty else pd.Timestamp.today())).normalize()
-    recent = activities[(activities["date"] >= now - pd.Timedelta(days=55)) & (activities["date"] <= now)].copy() if not activities.empty else activities
+    recent = activities[(activities["date"] >= now - pd.Timedelta(55, unit="D")) & (activities["date"] <= now)].copy() if not activities.empty else activities
     daily = recent.groupby("date").agg(duration_min=("duration_min", "sum"), distance_km=("distance_km", "sum"), ascent_m=("ascent_m", "sum")) if not recent.empty else pd.DataFrame()
     long_days = int((daily.get("duration_min", pd.Series(dtype=float)) >= 120).sum())
     consecutive_pairs = int(sum((daily.index[i] - daily.index[i - 1]).days == 1 and daily.iloc[i - 1].duration_min >= 90 and daily.iloc[i].duration_min >= 90 for i in range(1, len(daily))))

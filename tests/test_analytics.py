@@ -1,4 +1,5 @@
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -227,6 +228,23 @@ def test_mountain_weekly_trends_flag_abrupt_progression():
     weekly, warnings = mountain_weekly_trends(activities, {"1":{"pack_kg":4}, "2":{"pack_kg":8}})
     assert len(weekly) == 2
     assert {warning["metric"] for warning in warnings} >= {"distance_km", "ascent_m", "pack_kg_max"}
+
+
+def test_date_windows_use_an_explicit_unit():
+    """NumPy deprecates unit-less timedeltas; the weekly windows must name their unit."""
+    activities = pd.DataFrame([
+        {"activity_id":"1", "date":pd.Timestamp("2026-08-03"), "distance_km":10, "ascent_m":500, "descent_m":500, "duration_min":120},
+        {"activity_id":"2", "date":pd.Timestamp("2026-08-10"), "distance_km":20, "ascent_m":1000, "descent_m":1000, "duration_min":240},
+    ])
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*'generic' unit for NumPy timedelta", category=DeprecationWarning)
+        plans = weekly_plan_template({"weekly_hours": 5, "cardio_target_pct": 60, "rest_day": "szerda"}, "2026-08-19")
+        report = weekly_report_markdown({"total_load": 0, "strength_sessions": 0, "recovery_days": 0, "recommendations": []}, "2026-08-14", {"type": "Pihenő", "duration": "-", "rationale": "-"}, [])
+        short, _ = mountain_weekly_trends(activities, weeks=1)
+        full, _ = mountain_weekly_trends(activities)
+    assert plans[0]["planned_date"] == "2026-08-17"
+    assert "2026-08-08 – 2026-08-14" in report
+    assert list(short["distance_km"]) == [20] and list(full["distance_km"]) == [10, 20]
 
 
 def test_multiday_readiness_counts_exposure_and_keeps_spo2_contextual():
