@@ -135,3 +135,40 @@ def test_main_dry_run_and_input_checks(tmp_path, capsys):
     assert capture.main(["123", "--name", "proba", "--output", str(target)], failing) == 1
     output = capsys.readouterr().out
     assert "RuntimeError" in output and "secret" not in output and "Teszt Elek" not in output
+
+
+def test_numeric_timestamps_and_ids_do_not_slip_through():
+    payload = [
+        {"zoneNumber": 1, "secsInZone": 60, "value": 1701417600000, "zoneLowBoundary": 90, "zoneHighBoundary": 1701417600},
+        {"zoneNumber": 2, "seconds": 120, "totalSeconds": 987654321},
+    ]
+    clean, _kept, dropped = capture.anonymize_hr_zone_payload(payload)
+    assert clean == [{"zoneNumber": 1, "secsInZone": 60, "zoneLowBoundary": 90}, {"zoneNumber": 2, "seconds": 120}]
+    assert "[0].value" in dropped and "[1].totalSeconds" in dropped
+    clean, _kept, _dropped = capture.anonymize_hr_zone_payload({"1": 1701417600000, "2": 300, "result": [987654321]})
+    assert clean == {"2": 300, "result": []}
+
+
+@pytest.mark.parametrize("payload", [
+    [{"zoneNum": 1, "timeSecs": 60}],
+    [{"zoneNumber": 1, "secondsInZone": 60, "zoneLowBoundary": 90}],
+    [],
+])
+def test_unknown_or_empty_shape_is_never_saved(tmp_path, capsys, payload):
+    target = tmp_path / "fixtures.json"
+    target.write_text("[]\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        capture.build_fixture_entry("ismeretlen", payload)
+    assert capture.main(["123", "--name", "ismeretlen", "--output", str(target), "--yes"], lambda _a: payload) == 1
+    assert json.loads(target.read_text(encoding="utf-8")) == []
+    assert "nem talált zónapercet" in capsys.readouterr().out
+
+
+def test_login_error_message_is_shown(capsys):
+    from garmin_sync import GarminSyncError
+
+    def locked(_activity_id):
+        raise GarminSyncError("A Garmin átmenetileg korlátozta a belépést.")
+
+    assert capture.main(["123", "--name", "proba"], locked) == 1
+    assert "átmenetileg korlátozta" in capsys.readouterr().out

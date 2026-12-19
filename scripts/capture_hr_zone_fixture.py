@@ -35,13 +35,15 @@ ORIGIN = "anonymized_real_device_shape"
 
 # Containers the parser looks into (analytics.extract_hr_zone_minutes).
 ENVELOPE_KEYS = frozenset({"hrTimeInZones", "heartRateZones", "zones", "zoneData", "timeInZones", "data", "result"})
-# Fields allowed inside one zone entry: zone number, time, zone boundaries. Numbers only.
-ZONE_ITEM_KEYS = frozenset({
-    "zoneNumber", "zoneIndex", "zone",
-    "secsInZone", "seconds", "duration", "value", "timeInZone", "timeInZoneSeconds", "totalSeconds",
-    "minutes", "minsInZone", "timeInZoneMinutes",
-    "zoneLowBoundary", "zoneHighBoundary",
-})
+# Fields kept inside one zone entry, in the parser's reading order. Numbers only.
+ZONE_ID_KEYS = ("zoneNumber", "zoneIndex", "zone")
+SECONDS_KEYS = ("secsInZone", "seconds", "duration", "value", "timeInZone", "timeInZoneSeconds", "totalSeconds")
+MINUTES_KEYS = ("minutes", "minsInZone", "timeInZoneMinutes")
+BOUNDARY_KEYS = ("zoneLowBoundary", "zoneHighBoundary")
+# Plausibility limits: an epoch timestamp or a numeric ID never fits these, so it cannot slip through.
+MAX_SECONDS = 7 * 24 * 3600
+MAX_MINUTES = 7 * 24 * 60
+MAX_BPM = 250
 _ZONE_LIKE_KEY = re.compile(r"(?:hrtimeinzone|heartratezone|hrzone|timeinzone|zone)?[1-5]")
 _ZONE_LABEL = re.compile(r"zone_?[1-5]", re.IGNORECASE)
 _NAME = re.compile(r"[a-z0-9_]{3,60}")
@@ -49,6 +51,10 @@ _NAME = re.compile(r"[a-z0-9_]{3,60}")
 
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _within(value: Any, low: float, high: float) -> bool:
+    return _is_number(value) and low <= value <= high
 
 
 def _zone_like(key: str) -> bool:
@@ -59,23 +65,36 @@ def anonymize_hr_zone_payload(payload: Any) -> tuple[Any, list[str], list[str]]:
     """Keep only zone structure and numbers. Returns (clean payload, kept paths, dropped paths).
 
     Allowlist, not blocklist: every key that is not a known zone field is dropped, and the only
-    string that survives is a zone label such as ``ZONE_2``.
+    string that survives is a zone label such as ``ZONE_2``. Per zone entry only the zone number,
+    the first seconds and minutes field the parser reads, and the bpm boundaries remain, each
+    within a plausible range.
     """
     kept: list[str] = []
     dropped: list[str] = []
 
     def zone_item(item: dict[str, Any], path: str) -> dict[str, Any]:
+        allowed: dict[str, Any] = {}
+        for key in ZONE_ID_KEYS:
+            if key in item:
+                value = item[key]
+                if _within(value, 0, 9) or (key == "zone" and isinstance(value, str) and _ZONE_LABEL.fullmatch(value)):
+                    allowed[key] = value
+                break  # the parser reads only the first zone-id key present
+        for keys, limit in ((SECONDS_KEYS, MAX_SECONDS), (MINUTES_KEYS, MAX_MINUTES)):
+            key = next((key for key in keys if key in item and item[key] is not None), None)
+            if key is not None and _within(item[key], 0, limit):
+                allowed[key] = item[key]
+        for key in BOUNDARY_KEYS:
+            if _within(item.get(key), 0, MAX_BPM):
+                allowed[key] = item[key]
         clean: dict[str, Any] = {}
         for key, value in item.items():
             child = f"{path}.{key}"
-            if key in ZONE_ITEM_KEYS and _is_number(value):
+            if key in allowed:
                 clean[key] = value
-            elif key == "zone" and isinstance(value, str) and _ZONE_LABEL.fullmatch(value):
-                clean[key] = value
+                kept.append(child)
             else:
                 dropped.append(child)
-                continue
-            kept.append(child)
         return clean
 
     def container(value: Any, path: str) -> Any:
@@ -83,7 +102,7 @@ def anonymize_hr_zone_payload(payload: Any) -> tuple[Any, list[str], list[str]]:
             items = []
             for index, item in enumerate(value):
                 child = f"{path}[{index}]"
-                if _is_number(item):
+                if _within(item, 0, MAX_SECONDS):
                     items.append(item)
                     kept.append(child)
                 elif isinstance(item, dict):
@@ -97,7 +116,7 @@ def anonymize_hr_zone_payload(payload: Any) -> tuple[Any, list[str], list[str]]:
                 child = f"{path}.{key}" if path else str(key)
                 if key in ENVELOPE_KEYS and isinstance(item, (list, dict)):
                     clean[key] = container(item, child)
-                elif _zone_like(str(key)) and _is_number(item):
+                elif _zone_like(str(key)) and _within(item, 0, MAX_SECONDS):
                     clean[key] = item
                     kept.append(child)
                 elif _zone_like(str(key)) and isinstance(item, dict):
@@ -126,6 +145,12 @@ def build_fixture_entry(name: str, payload: Any) -> tuple[dict[str, Any], list[s
     if not _only_safe_values(clean):  # defensive: the allowlist above should make this impossible
         raise ValueError("Az anonimizált válaszban szöveges adat maradt. Nem mentem.")
     expected = extract_hr_zone_minutes(clean)
+    if not any(expected):
+        names = ", ".join(sorted({re.sub(r"\[\d+\]", "[]", path) for path in dropped})) or "nincs"
+        raise ValueError(
+            "A feldolgozó nem talált zónapercet ebben a válaszban. Nem mentem. "
+            f"Lehet, hogy a Garmin új formát küld. Elhagyott mezők: {names}"
+        )
     if expected != extract_hr_zone_minutes(payload):
         raise ValueError("Az anonimizálás megváltoztatta a zónapercek értékét. Nem mentem, nézd meg a választ.")
     entry = {"name": name, "origin": ORIGIN, "payload": clean, "expected_minutes": [round(value, 4) for value in expected]}
@@ -185,12 +210,19 @@ def main(
         print("Az aktivitás azonosítója ne legyen benne a névben.")
         return 2
     try:
-        entry, kept, dropped = build_fixture_entry(args.name, fetch(activity_id))
+        payload = fetch(activity_id)
+    except Exception as exc:  # noqa: BLE001 - only safe text is printed, no response data
+        from garmin_sync import GarminSyncError
+
+        if isinstance(exc, GarminSyncError):
+            print(exc)  # fixed Hungarian messages (MFA, rate limit, outage), no secrets
+        else:
+            print(f"Nem sikerült lekérni a zónákat ({type(exc).__name__}). Nézd meg a Garmin-belépést, és próbáld újra.")
+        return 1
+    try:
+        entry, kept, dropped = build_fixture_entry(args.name, payload)
     except ValueError as exc:
         print(exc)
-        return 1
-    except Exception as exc:  # noqa: BLE001 - only the error type is printed, no response data
-        print(f"Nem sikerült lekérni a zónákat ({type(exc).__name__}). Nézd meg a Garmin-belépést, és próbáld újra.")
         return 1
 
     print("Ezt hagytam meg:")
@@ -198,8 +230,6 @@ def main(
     print(f"\nMeghagyott mezők ({len(kept)}): {', '.join(kept) or 'nincs'}")
     dropped_names = sorted({re.sub(r"\[\d+\]", "[]", path) for path in dropped})
     print(f"Elhagyott mezők ({len(dropped)}): {', '.join(dropped_names) or 'nincs'}")
-    if not kept:
-        print("\nFigyelem: a válaszban nem volt zónaadat. Üres esetként menteném.")
     if args.dry_run:
         print("\nPróbafuttatás, nem mentettem.")
         return 0
