@@ -66,5 +66,49 @@
     "origin": "anonymized_real_device_shape",
     "payload": [],
     "expected_minutes": [0.0, 0.0, 0.0, 0.0, 0.0]
+  },
+  {
+    "name": "activity_summary_flat_hr_and_power_zones",
+    "origin": "public_library_shape",
+    "note": "Aktivitás-összegzés lapos hrTimeInZone_N kulcsokkal; a teljesítményzónák és más számjegyes kulcsok nem keveredhetnek bele.",
+    "payload": {
+      "activityId": 1000001, "vO2MaxValue": 52.0, "maxDoubleCadence": 180.0,
+      "hrTimeInZone_1": 300.0, "hrTimeInZone_2": 1500.0, "hrTimeInZone_3": 900.0, "hrTimeInZone_4": 240.0, "hrTimeInZone_5": 60.0,
+      "powerTimeInZone_1": 999.0, "powerTimeInZone_2": 999.0, "powerTimeInZone_3": 999.0, "powerTimeInZone_4": 999.0, "powerTimeInZone_5": 999.0
+    },
+    "expected_minutes": [5.0, 25.0, 15.0, 4.0, 1.0]
+  },
+  {
+    "name": "device_list_fractional_seconds_unsorted_with_nulls",
+    "origin": "public_library_shape",
+    "note": "get_activity_hr_in_timezones lista tört másodpercekkel, nem sorrendben, el nem ért zónánál null értékkel.",
+    "payload": [
+      {"zoneNumber": 3, "secsInZone": 1234.5, "zoneLowBoundary": 131},
+      {"zoneNumber": 1, "secsInZone": 61.2, "zoneLowBoundary": 98},
+      {"zoneNumber": 5, "secsInZone": null, "zoneLowBoundary": 172},
+      {"zoneNumber": 2, "secsInZone": 845.7, "zoneLowBoundary": 115},
+      {"zoneNumber": 4, "secsInZone": 402.0, "zoneLowBoundary": 150}
+    ],
+    "expected_minutes": [1.02, 14.095, 20.575, 6.7, 0.0]
+  },
+  {
+    "name": "six_item_list_with_zone_zero",
+    "origin": "schema_drift_contract",
+    "note": "Ha a lista a zóna alatti sávot is hozza (zoneNumber 0), az 5. zóna nem veszhet el.",
+    "payload": [
+      {"zoneNumber": 0, "secsInZone": 600},
+      {"zoneNumber": 1, "secsInZone": 60},
+      {"zoneNumber": 2, "secsInZone": 120},
+      {"zoneNumber": 3, "secsInZone": 180},
+      {"zoneNumber": 4, "secsInZone": 240},
+      {"zoneNumber": 5, "secsInZone": 300}
+    ],
+    "expected_minutes": [1.0, 2.0, 3.0, 4.0, 5.0]
+  },
+  {
+    "name": "string_numbers_in_device_list",
+    "origin": "schema_drift_contract",
+    "payload": [{"zoneNumber": "1", "secsInZone": "120"}, {"zoneNumber": "2", "secsInZone": "240.0"}],
+    "expected_minutes": [2.0, 4.0, 0.0, 0.0, 0.0]
   }
 ]

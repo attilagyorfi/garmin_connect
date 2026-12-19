@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -85,6 +86,9 @@ def cardio_load(activity: dict[str, Any]) -> tuple[float, str, str]:
     return duration * 5, "duration_proxy", "low"
 
 
+_HR_ZONE_KEY = re.compile(r"(?:hrtimeinzone|heartratezone|hrzone|timeinzone|zone)?([1-5])")
+
+
 def extract_hr_zone_minutes(payload: Any) -> list[float]:
     """Normalize Garmin HR-zone payload variants to five minute values.
 
@@ -102,11 +106,13 @@ def extract_hr_zone_minutes(payload: Any) -> list[float]:
                     return value
         return None
 
-    def parse_zone_number(item: dict[str, Any], position: int) -> int:
+    def parse_zone_number(item: dict[str, Any], position: int) -> int | None:
+        # An explicit but out-of-range zone (e.g. Garmin's "below zone 1" bucket
+        # as zoneNumber 0) is skipped instead of overwriting a positional zone.
         if "zoneIndex" in item:
             index = number(item.get("zoneIndex"))
-            if index is not None and index.is_integer() and 0 <= index <= 4:
-                return int(index) + 1
+            if index is not None:
+                return int(index) + 1 if index.is_integer() and 0 <= index <= 4 else None
         for key in ("zoneNumber", "zone"):
             if key not in item:
                 continue
@@ -115,9 +121,9 @@ def extract_hr_zone_minutes(payload: Any) -> list[float]:
             if parsed is None:
                 digits = "".join(character for character in str(raw) if character.isdigit())
                 parsed = number(digits)
-            if parsed is not None and parsed.is_integer() and 1 <= parsed <= 5:
-                return int(parsed)
-        return position
+            if parsed is not None:
+                return int(parsed) if parsed.is_integer() and 1 <= parsed <= 5 else None
+        return position if position <= 5 else None
 
     zones = [0.0] * 5
     candidate = payload
@@ -137,12 +143,12 @@ def extract_hr_zone_minutes(payload: Any) -> list[float]:
         candidate = nested
     if isinstance(candidate, dict):
         for key, raw in candidate.items():
-            digits = "".join(character for character in str(key) if character.isdigit())
-            if not digits:
+            # Only zone-like keys count: activity summaries also carry
+            # powerTimeInZone_N, vO2MaxValue and IDs that contain digits.
+            match = _HR_ZONE_KEY.fullmatch(re.sub(r"[^a-z0-9]", "", str(key).lower()))
+            if match is None:
                 continue
-            zone_id = int(digits)
-            if not 1 <= zone_id <= 5:
-                continue
+            zone_id = int(match.group(1))
             if isinstance(raw, dict):
                 seconds = first_number(raw, ("secsInZone", "seconds", "duration", "value", "timeInZone", "timeInZoneSeconds", "totalSeconds"))
                 minutes = first_number(raw, ("minutes", "minsInZone", "timeInZoneMinutes"))
@@ -152,14 +158,14 @@ def extract_hr_zone_minutes(payload: Any) -> list[float]:
         return zones
     if not isinstance(candidate, list):
         return zones
-    for position, item in enumerate(candidate[:5], start=1):
+    for position, item in enumerate(candidate, start=1):
         if isinstance(item, dict):
             zone_id = parse_zone_number(item, position)
             seconds = first_number(item, ("secsInZone", "seconds", "duration", "value", "timeInZone", "timeInZoneSeconds", "totalSeconds"))
             minutes = first_number(item, ("minutes", "minsInZone", "timeInZoneMinutes"))
         else:
             zone_id, seconds, minutes = position, number(item), None
-        if 1 <= zone_id <= 5:
+        if zone_id is not None and 1 <= zone_id <= 5:
             zones[zone_id - 1] = max(0.0, minutes if minutes is not None else (seconds or 0.0) / 60)
     return zones
 
