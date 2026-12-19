@@ -142,6 +142,6 @@
 
 - Az AI-költséget felhasználónkénti napi keret és globális havi keret korlátozza; a havi keretet az utolsó engedélyezett kérdés legfeljebb egy kérdésnyi összeggel lépheti túl.
 - A Garmin nem hivatalos web API-ja változhat; nincs élő accountos CI.
-- A cardio zóna-load az aktivitás-összegzés `hrTimeInZone_N` mezőiből vagy, ha ezek hiányoznak, a `get_activity_hr_in_timezones` részletlekérésből számol; zónaadat nélküli edzésnél pulzus- vagy időalapú becslés marad.
+- A cardio zóna-load elsősorban a már letöltött `get_activity_hr_in_timezones` részletadatból, ennek hiányában az aktivitás-összegzés `hrTimeInZone_N` mezőiből számol; részletlekérés csak akkor fut, ha az összegzésben nincs zónaidő. Zónaadat nélküli edzésnél pulzus- vagy időalapú becslés marad.
 - A túrasablon menetideje a DIN 33466 irányértékéből és a saját Garmin-túrák tempójából becsült; terep, időjárás és pihenők nincsenek benne.
 - Az eseményspecifikus periodizáció és a Garmin-tényadatokra reagáló heti adaptáció első szabályalapú változata elkészült; az automatikus alkalmazás továbbra is felhasználói jóváhagyást igényel.

@@ -104,6 +104,15 @@ def test_activity_frame_falls_back_to_summary_zone_seconds():
     assert row["load_method"] == "hr_zones_edwards"
 
 
+def test_failed_detail_lookup_falls_back_to_summary_zone_seconds():
+    payload = {"activities": [{
+        "activityId": 9, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-12-01 07:00:00", "duration": 3600,
+        "hrTimeInZone_2": 1200, "hr_zone_minutes": {},
+    }], "wellness": []}
+    _daily, activities = build_daily_frames(payload)
+    assert activities.iloc[0]["zone2_min"] == pytest.approx(20.0)
+
+
 def test_detail_zones_win_over_summary_zone_seconds():
     payload = {"activities": [{
         "activityId": 9, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-12-01 07:00:00", "duration": 3600,
