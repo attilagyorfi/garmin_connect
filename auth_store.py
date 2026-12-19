@@ -33,6 +33,7 @@ USER_DATA_TABLES = (
     "hybrid_retraining_runs",
     "hybrid_model_versions",
     "hybrid_ai_generations",
+    "hybrid_subscriptions",
     "hybrid_sessions",
     "hybrid_auth_tokens",
 )

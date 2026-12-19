@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from auth_store import current_user
 from cloud_dashboard import NoDashboardData, dashboard_snapshot
 from goal_advice import goal_advice_for_user
+from subscriptions import pro_status
 
 
 class handler(BaseHTTPRequestHandler):
@@ -16,8 +17,14 @@ class handler(BaseHTTPRequestHandler):
                 body, status = {"error": "Ehhez be kell jelentkezned."}, 401
             else:
                 snapshot = dashboard_snapshot(user["id"])
-                # Built from the current saved profile on every read: a goal change needs no new sync.
-                body, status = {**snapshot, "goal_advice": goal_advice_for_user(user["id"], snapshot)}, 200
+                pro = pro_status(user)
+                if pro["active"]:
+                    # Built from the current saved profile on every read: a goal change needs no new sync.
+                    body = {**snapshot, "goal_advice": goal_advice_for_user(user["id"], snapshot)}
+                else:
+                    # Pro content stays out of the answer; the saved data itself is kept.
+                    body = {**snapshot, "benchmarks": None, "goal_advice": None}
+                body, status = {**body, "pro": pro}, 200
         except NoDashboardData:
             body, status = {"error": "Még nincs szinkronizált Garmin-adatod. Indíts szinkront.", "code": "no_dashboard_data"}, 404
         except Exception:
