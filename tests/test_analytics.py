@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from analytics import (
-    ReadinessResult, build_daily_frames, cardio_load, data_quality, extract_hr_zone_minutes, feature_drift_audit,
+    ReadinessResult, build_daily_frames, cardio_load, data_quality, extract_hr_zone_minutes, summary_hr_zones, feature_drift_audit,
     deload_taper_recommendation, evaluate_training_plans, event_preparation_analysis,
     exponential_load, explainable_readiness, modality, musculoskeletal_load,
     plan_adjustment_message, plan_completion_status,
@@ -73,6 +73,44 @@ def test_anonymized_hr_zone_schema_fixtures():
     assert len({item["name"] for item in fixtures}) == len(fixtures)
     for fixture in fixtures:
         assert extract_hr_zone_minutes(fixture["payload"]) == pytest.approx(fixture["expected_minutes"]), fixture["name"]
+
+
+def test_summary_hr_zones_reads_only_hr_time_in_zone_keys():
+    activity = {"activityId": 5, "hrTimeInZone_1": 60, "hrTimeInZone_2": 1200.5, "powerTimeInZone_3": 900, "vO2MaxValue": 52}
+    assert summary_hr_zones(activity) == {"hrTimeInZone_1": 60, "hrTimeInZone_2": 1200.5}
+    assert extract_hr_zone_minutes(summary_hr_zones(activity)) == pytest.approx([1.0, 20.0083, 0.0, 0.0, 0.0], abs=1e-3)
+
+
+@pytest.mark.parametrize("activity", [
+    {"activityId": 5},
+    {"activityId": 5, "hrTimeInZone_1": 0, "hrTimeInZone_2": None},
+    {"activityId": 5, "powerTimeInZone_2": 600},
+    None,
+])
+def test_summary_hr_zones_is_none_without_usable_zone_time(activity):
+    assert summary_hr_zones(activity) is None
+
+
+def test_activity_frame_falls_back_to_summary_zone_seconds():
+    payload = {"activities": [{
+        "activityId": 9, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-12-01 07:00:00", "duration": 3600,
+        "hrTimeInZone_1": 300, "hrTimeInZone_2": 1800, "hrTimeInZone_3": 900, "hrTimeInZone_4": 600, "hrTimeInZone_5": 0,
+    }], "wellness": []}
+    _daily, activities = build_daily_frames(payload)
+    row = activities.iloc[0]
+    assert row["hr_zone_minutes"] == pytest.approx([5.0, 30.0, 15.0, 10.0, 0.0])
+    assert row["zone2_min"] == pytest.approx(30.0)
+    assert row["high_intensity_min"] == pytest.approx(10.0)
+    assert row["load_method"] == "hr_zones_edwards"
+
+
+def test_detail_zones_win_over_summary_zone_seconds():
+    payload = {"activities": [{
+        "activityId": 9, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-12-01 07:00:00", "duration": 3600,
+        "hrTimeInZone_2": 1800, "hr_zone_minutes": [{"zoneNumber": 3, "secsInZone": 600}],
+    }], "wellness": []}
+    _daily, activities = build_daily_frames(payload)
+    assert activities.iloc[0]["hr_zone_minutes"] == pytest.approx([0.0, 0.0, 10.0, 0.0, 0.0])
 
 
 def test_session_and_musculoskeletal_load():

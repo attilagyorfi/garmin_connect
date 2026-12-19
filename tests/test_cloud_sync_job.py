@@ -96,6 +96,20 @@ def test_activity_step_stages_only_the_fetched_page_then_moves_to_hr_zones():
     assert job["earliest_date"] == "2025-01-03"
 
 
+def test_activity_step_skips_hr_zone_lookup_when_summary_has_zone_seconds():
+    class Client:
+        def get_activities(self, offset, limit):
+            return [
+                {"activityId": 2, "activityType": {"typeKey": "running"}, "startTimeLocal": "2025-01-03 08:00:00", "hrTimeInZone_3": 600},
+                {"activityId": 3, "activityType": {"typeKey": "running"}, "startTimeLocal": "2025-01-04 08:00:00", "hrTimeInZone_3": 0},
+            ]
+
+    job = _new_job()
+    _advance_activities(job, Sync(Client()), FakeStore({"activities": []}))
+    assert job["hr_zone_ids"] == ["3"]
+    assert job["hr_zones_total"] == 1
+
+
 def test_hr_zone_step_stages_partial_records_that_merge_onto_cached_activities():
     class Client:
         def get_activity_hr_in_timezones(self, activity_id):

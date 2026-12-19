@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from garminconnect import Garmin
 
+from analytics import summary_hr_zones
 from garmin_profile import fetch_profile_metrics, strength_set_candidates, summarize_exercise_sets
 
 
@@ -243,7 +244,7 @@ class GarminSync:
             raw_type = activity.get("activityType", {})
             kind = str(raw_type.get("typeKey", "") if isinstance(raw_type, dict) else raw_type).lower()
             activity_id = activity.get("activityId")
-            if activity_id and any(term in kind for term in cardio_terms) and activity.get("hr_zone_minutes") is None:
+            if activity_id and any(term in kind for term in cardio_terms) and activity.get("hr_zone_minutes") is None and summary_hr_zones(activity) is None:
                 activity["hr_zone_minutes"] = self._safe_call(
                     lambda value=str(activity_id): client.get_activity_hr_in_timezones(value),
                     {}, errors, f"hr-zones:{activity_id}",

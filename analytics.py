@@ -170,6 +170,22 @@ def extract_hr_zone_minutes(payload: Any) -> list[float]:
     return zones
 
 
+_SUMMARY_HR_ZONE_KEY = re.compile(r"hrtimeinzone_?[1-5]", re.IGNORECASE)
+
+
+def summary_hr_zones(activity: Any) -> dict[str, Any] | None:
+    """Return the ``hrTimeInZone_N`` seconds of a Garmin activity summary.
+
+    The activity list often already carries the zone times. When at least one
+    zone has positive time, the sync can skip the per-activity detail lookup
+    and the analytics can use these values. Otherwise ``None``.
+    """
+    if not isinstance(activity, dict):
+        return None
+    zones = {key: value for key, value in activity.items() if _SUMMARY_HR_ZONE_KEY.fullmatch(str(key))}
+    return zones if any(extract_hr_zone_minutes(zones)) else None
+
+
 def strength_load(activity: dict[str, Any], feedback: dict[str, Any] | None = None) -> tuple[float, str, str]:
     duration = max(0.0, number(activity.get("duration_min"), 0.0) or 0.0)
     feedback = feedback or {}
@@ -256,6 +272,8 @@ def build_daily_frames(payload: dict[str, Any], feedback: dict[str, dict[str, An
             "vo2_max": number(item.get("vO2MaxValue")),
         }
         zone_minutes = extract_hr_zone_minutes(row["hr_zone_minutes"])
+        if not any(zone_minutes):
+            zone_minutes = extract_hr_zone_minutes(summary_hr_zones(item))
         has_zones = any(zone_minutes)
         row["hr_zone_minutes"] = zone_minutes if has_zones else None
         row["zone2_min"] = zone_minutes[1] if has_zones else np.nan
