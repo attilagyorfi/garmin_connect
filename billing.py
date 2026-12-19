@@ -143,11 +143,15 @@ def create_checkout_url(user: dict[str, Any], plan: str, base_url: str) -> str:
         ("subscription_data[metadata][user_id]", user_id),
         ("subscription_data[metadata][plan]", plan),
         ("locale", "hu"),
+        # The Számlázz.hu invoice (Pro 4/5) needs the buyer's name and address.
+        ("billing_address_collection", "required"),
         ("success_url", f"{base_url}/?pro=success"),
         ("cancel_url", f"{base_url}/?pro=cancel"),
     ]
     if record.get("stripe_customer_id"):
         fields.append(("customer", record["stripe_customer_id"]))
+        # Keep the name and address on the customer current, so the next invoice uses them.
+        fields += [("customer_update[name]", "auto"), ("customer_update[address]", "auto")]
     elif user.get("email"):
         fields.append(("customer_email", str(user["email"])))
     return _session_url(stripe_post("/checkout/sessions", fields))
