@@ -2,7 +2,7 @@
 
 ## Következő lépések (2026-10-14)
 
-- Pro előfizetés és fizetés (2 990 Ft/hó vagy 29 900 Ft/év, 14 napos próba) – a felhasználó döntése szerint egyelőre halasztva
+- Pro előfizetés és fizetés (2 990 Ft/hó vagy 29 900 Ft/év bruttó, 14 napos próba kártya nélkül, Stripe) – 2026-12-19 óta folyamatban, lépései a `docs/BACKLOG.md`-ben
 
 ## Elkészült 2026-10 – Claude-átállás, üzem és bővítések
 
@@ -62,7 +62,7 @@
 - elkészült: folyamatos válasz NDJSON-streammel; megszakadt kapcsolatnál is elkészül és mentődik
 - elkészült: eval az éles hívási úton (eszköz, kontextus, magyarázó kör) és v4 prompt méréssel
 - elkészült: globális havi költségkeret riasztással és vészfékkel
-- következő: Pro csomag (halasztva)
+- következő: Pro csomag (folyamatban, lásd `docs/BACKLOG.md`)
 
 ## Elkészült üzemi megerősítés
 
