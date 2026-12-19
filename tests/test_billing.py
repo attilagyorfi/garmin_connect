@@ -108,6 +108,8 @@ def test_checkout_sends_plan_and_user_link(monkeypatch, configured, plan, price)
     assert fields["customer_email"] == USER["email"] and "customer" not in fields
     assert fields["success_url"] == f"{BASE}/?pro=success" and fields["cancel_url"] == f"{BASE}/?pro=cancel"
     assert fields["locale"] == "hu"
+    # The Számlázz.hu invoice (Pro 4/5) needs a name and an address.
+    assert fields["billing_address_collection"] == "required"
 
 
 def test_checkout_reuses_existing_customer(monkeypatch, configured):
@@ -118,6 +120,7 @@ def test_checkout_reuses_existing_customer(monkeypatch, configured):
     billing.create_checkout_url(USER, "yearly", BASE)
     fields = fake.calls[0][1]
     assert fields["customer"] == "cus_9" and "customer_email" not in fields
+    assert fields["customer_update[name]"] == "auto" and fields["customer_update[address]"] == "auto"
 
 
 def test_checkout_rejects_unknown_plan(monkeypatch, configured):

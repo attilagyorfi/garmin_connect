@@ -18,8 +18,10 @@ import pytest
 
 import stripe_webhook
 import subscriptions
+import szamlazz
 
 SECRET = "whsec_test_dummy"
+INVOICED = []  # Stripe invoices handed to Számlázz.hu (Pro 4/5); the real call is replaced in every test
 USER_ID = "11111111-1111-1111-1111-111111111111"
 NOW = 1_800_000_000
 
@@ -64,6 +66,8 @@ def _env(monkeypatch):
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", SECRET)
     monkeypatch.delenv("STRIPE_PRICE_MONTHLY", raising=False)
     monkeypatch.setattr(stripe_webhook, "connect", lambda: pytest.fail("adatbázis-hozzáférés"))
+    monkeypatch.setattr(szamlazz, "issue_for_paid_invoice", INVOICED.append)
+    INVOICED.clear()
 
 
 # --- signature --------------------------------------------------------------------------------------------------------
@@ -229,6 +233,30 @@ def test_renewal_invoice_moves_period_end(db):
     assert "SET status" not in sql and "stripe_event_created" not in sql
     assert params["stripe_subscription_id"] == "sub_1"
     assert params["period_end"] == datetime.fromtimestamp(NOW + 60 * 86400, tz=timezone.utc)
+
+
+def test_paid_invoice_goes_to_invoicing_once_after_commit(db, monkeypatch):
+    committed_before = []
+    monkeypatch.setattr(szamlazz, "issue_for_paid_invoice", lambda obj: committed_before.append(db.committed) or INVOICED.append(obj))
+    payload = event("invoice.paid", invoice())
+    assert _deliver(payload) == "applied"
+    assert _deliver(payload) == "duplicate"
+    assert [obj["id"] for obj in INVOICED] == ["in_1"] and committed_before == [1]
+
+
+def test_invoicing_error_never_fails_the_webhook(db, monkeypatch):
+    def broken(obj):
+        raise RuntimeError("számlázz.hu down")
+
+    monkeypatch.setattr(szamlazz, "issue_for_paid_invoice", broken)
+    assert _deliver(event("invoice.paid", invoice())) == "applied"
+    assert db.committed == 1 and db.rolled_back == 0
+
+
+def test_other_events_are_not_invoiced(db):
+    _deliver(event("customer.subscription.created", subscription()))
+    _deliver(event("invoice.payment_failed", invoice(), event_id="evt_2"))
+    assert INVOICED == []
 
 
 def test_zero_invoice_of_a_trial_is_not_a_payment(db):

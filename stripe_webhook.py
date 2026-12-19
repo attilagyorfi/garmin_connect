@@ -17,6 +17,9 @@ Repeated delivery is safe: each event id is recorded in `hybrid_stripe_events` i
 change, so a second delivery is acknowledged without touching anything. Out-of-order delivery is safe too: the row
 remembers the `created` time of the last applied event, and an older event never overwrites a newer state.
 
+After a new `invoice.paid` is stored, `szamlazz.issue_for_paid_invoice` issues the invoice (Pro 4/5). It runs after the
+commit and any error there is only logged, so invoicing never makes the webhook fail or Stripe retry.
+
 Schema changes are additive only: the new `hybrid_stripe_events` table and the new `stripe_event_created` column.
 Live-mode events are ignored in this step, like live keys in Pro 2/5; going live is Pro 5/5.
 """
@@ -34,6 +37,7 @@ from typing import Any
 
 from psycopg.errors import UniqueViolation
 
+import szamlazz
 from cloud_cache import SCHEMA_READY, connect
 from subscriptions import ACCESS_STATUSES, PLANS, STATUSES, _initialize as _initialize_subscriptions
 
@@ -312,9 +316,19 @@ def handle_event(payload: bytes, signature_header: str | None, now: float | None
         # The event id and the state change commit together: if applying fails, Stripe's retry is processed again.
         db.commit()
         log.info("stripe_webhook %s type=%s", result, event["type"])
-        return result
     except Exception:
         db.rollback()
         raise
     finally:
         db.close()
+    if event["type"] == "invoice.paid":
+        _issue_invoice(event["data"]["object"])
+    return result
+
+
+def _issue_invoice(invoice: dict[str, Any]) -> None:
+    """Pro 4/5: the payment is already stored; an invoicing problem is logged, never raised."""
+    try:
+        szamlazz.issue_for_paid_invoice(invoice)
+    except Exception as exc:
+        log.error("szamlazz error type=%s", type(exc).__name__)
