@@ -98,7 +98,7 @@ Egynapos hegyi túrára és többnapos, hátizsákos túrára külön sablon ké
 
 ### Pro előfizetés (előkészítés)
 
-A Pro csomag a `PRO_ENABLED` kapcsoló mögött van, amely alapból ki van kapcsolva. Kikapcsolva mindenki mindent elér, és a jogosultság-ellenőrzés az adatbázishoz sem nyúl. Bekapcsolva a `subscriptions.py` `has_pro(user)` függvénye dönt a `hybrid_subscriptions` tábla alapján: a próbaidő a vége napjáig, a fizetett csomag az aktuális időszak végéig ad hozzáférést. Zárolva az Edzőtárs `403`-at ad (`pro_required`), a dashboard pedig az összevetést és a célhoz igazított tanácsot nem küldi el; a mentett adatok megmaradnak. A fizetés (Stripe) a következő lépésekben jön.
+A Pro csomag a `PRO_ENABLED` kapcsoló mögött van, amely alapból ki van kapcsolva. Kikapcsolva mindenki mindent elér, és a jogosultság-ellenőrzés az adatbázishoz sem nyúl. Bekapcsolva a `subscriptions.py` `has_pro(user)` függvénye dönt a `hybrid_subscriptions` tábla alapján: a próbaidő a vége napjáig, a fizetett csomag az aktuális időszak végéig ad hozzáférést. Zárolva az Edzőtárs `403`-at ad (`pro_required`), a dashboard pedig az összevetést és a célhoz igazított tanácsot nem küldi el; a mentett adatok megmaradnak. Fióktörléskor az előfizetési sor is törlődik. A fizetés (Stripe) a következő lépésekben jön. A kapcsolót addig ne kapcsold be: most minden felhasználót kizárna, az adminokat is, mert próbaidő és webhook még nincs.
 
 ### AI edzőtárs
 

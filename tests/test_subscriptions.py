@@ -219,3 +219,10 @@ def test_dashboard_keeps_pro_parts_for_subscriber(monkeypatch):
     body = recorder.body()
     assert body["benchmarks"] == {"cards": []} and body["goal_advice"] == {"points": []}
     assert body["pro"] == {"enabled": True, "active": True, "locked": []}
+
+
+def test_account_deletion_removes_the_subscription_row():
+    # delete_account keeps an anonymous user tombstone, so ON DELETE CASCADE never fires: the table must be listed.
+    import auth_store
+
+    assert "hybrid_subscriptions" in auth_store.USER_DATA_TABLES
