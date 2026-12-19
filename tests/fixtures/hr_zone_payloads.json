@@ -70,7 +70,7 @@
   {
     "name": "activity_summary_flat_hr_and_power_zones",
     "origin": "public_library_shape",
-    "note": "Aktivitás-összegzés lapos hrTimeInZone_N kulcsokkal; a teljesítményzónák és más számjegyes kulcsok nem keveredhetnek bele.",
+    "note": "Aktivitás-összegzés lapos hrTimeInZone_N kulcsokkal; a teljesítményzónák és más számjegyes kulcsok nem keveredhetnek bele. Ma a szinkron csak a get_activity_hr_in_timezones választ adja át, ez az eset jövőbeli bemenetet véd.",
     "payload": {
       "activityId": 1000001, "vO2MaxValue": 52.0, "maxDoubleCadence": 180.0,
       "hrTimeInZone_1": 300.0, "hrTimeInZone_2": 1500.0, "hrTimeInZone_3": 900.0, "hrTimeInZone_4": 240.0, "hrTimeInZone_5": 60.0,

@@ -61,6 +61,9 @@ def test_hr_zone_out_of_range_entries_do_not_overwrite_real_zones():
     assert extract_hr_zone_minutes(after_zone_one) == [1, 0, 0, 0, 0]
     assert extract_hr_zone_minutes([{"zoneIndex": 7, "seconds": 600}, {"zoneIndex": 0, "seconds": 120}]) == [2, 0, 0, 0, 0]
     assert extract_hr_zone_minutes({"powerTimeInZone_2": 600, "activityId": 3, "ZONE_2": 120}) == [0, 2, 0, 0, 0]
+    # Szándékosan nem elfogadott dict-kulcsformák: nem zónaszerűek, ezért 0-t adnak.
+    for key in ("z1", "zone_1_secs", "zone1Seconds"):
+        assert extract_hr_zone_minutes({key: 600}) == [0, 0, 0, 0, 0], key
 
 
 def test_anonymized_hr_zone_schema_fixtures():
