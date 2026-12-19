@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from analytics import (
     ReadinessResult, build_daily_frames, cardio_load, data_quality, extract_hr_zone_minutes, feature_drift_audit,
@@ -55,12 +56,23 @@ def test_hr_zone_payload_variants_are_normalized_to_minutes():
     assert extract_hr_zone_minutes({"unexpected": "shape"}) == [0, 0, 0, 0, 0]
 
 
+def test_hr_zone_out_of_range_entries_do_not_overwrite_real_zones():
+    after_zone_one = [{"zoneNumber": 1, "secsInZone": 60}, {"zoneNumber": 0, "secsInZone": 600}]
+    assert extract_hr_zone_minutes(after_zone_one) == [1, 0, 0, 0, 0]
+    assert extract_hr_zone_minutes([{"zoneIndex": 7, "seconds": 600}, {"zoneIndex": 0, "seconds": 120}]) == [2, 0, 0, 0, 0]
+    assert extract_hr_zone_minutes({"powerTimeInZone_2": 600, "activityId": 3, "ZONE_2": 120}) == [0, 2, 0, 0, 0]
+    # Szándékosan nem elfogadott dict-kulcsformák: nem zónaszerűek, ezért 0-t adnak.
+    for key in ("z1", "zone_1_secs", "zone1Seconds"):
+        assert extract_hr_zone_minutes({key: 600}) == [0, 0, 0, 0, 0], key
+
+
 def test_anonymized_hr_zone_schema_fixtures():
     fixture_path = Path(__file__).with_name("fixtures") / "hr_zone_payloads.json"
     fixtures = json.loads(fixture_path.read_text(encoding="utf-8"))
-    assert {item["origin"] for item in fixtures} == {"anonymized_real_device_shape", "schema_drift_contract"}
+    assert {item["origin"] for item in fixtures} == {"anonymized_real_device_shape", "public_library_shape", "schema_drift_contract"}
+    assert len({item["name"] for item in fixtures}) == len(fixtures)
     for fixture in fixtures:
-        assert extract_hr_zone_minutes(fixture["payload"]) == fixture["expected_minutes"], fixture["name"]
+        assert extract_hr_zone_minutes(fixture["payload"]) == pytest.approx(fixture["expected_minutes"]), fixture["name"]
 
 
 def test_session_and_musculoskeletal_load():
