@@ -72,7 +72,7 @@ def test_anonymize_empty_or_odd_responses(payload):
 def test_build_entry_validates_name_and_computes_expected_minutes():
     entry, _kept, _dropped = capture.build_fixture_entry("sajat_ora_futas", SYNTHETIC_RESPONSE)
     assert entry["origin"] == "anonymized_real_device_shape"
-    assert entry["expected_minutes"] == pytest.approx([4.0083, 20.0, 15.0, 5.0, 0.0], abs=1e-4)
+    assert entry["expected_minutes"] == pytest.approx([240.5 / 60, 20.0, 15.0, 5.0, 0.0])
     for bad in ("Nagybetus", "ab", "szóköz van", "ékezet"):
         with pytest.raises(ValueError):
             capture.build_fixture_entry(bad, SYNTHETIC_RESPONSE)
@@ -172,3 +172,27 @@ def test_login_error_message_is_shown(capsys):
 
     assert capture.main(["123", "--name", "proba"], locked) == 1
     assert "átmenetileg korlátozta" in capsys.readouterr().out
+
+
+def test_saved_fixture_file_passes_the_analytics_fixture_check(tmp_path):
+    source = Path(__file__).with_name("fixtures") / "hr_zone_payloads.json"
+    target = tmp_path / "hr_zone_payloads.json"
+    target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    uneven = [{"zoneNumber": number, "secsInZone": seconds} for number, seconds in enumerate([241, 1203.7, 905, 299, 0], start=1)]
+    assert capture.main(["123", "--name", "egyenetlen", "--output", str(target), "--yes"], lambda _a: uneven) == 0
+    for fixture in json.loads(target.read_text(encoding="utf-8")):
+        assert extract_hr_zone_minutes(fixture["payload"]) == pytest.approx(fixture["expected_minutes"]), fixture["name"]
+
+
+def test_console_masks_id_and_date_like_key_names(capsys):
+    payload = {"987654321": {"x": 1}, "2026-12-01T07:00": 1, "activityId": 5, "zone2": {"seconds": 60, "deviceId": 9}}
+    _clean, _kept, dropped = capture.anonymize_hr_zone_payload(payload)
+    shown = capture.display_paths(dropped)
+    assert shown == ["<szám/dátum kulcs>", "activityId", "zone2.deviceId"]
+    assert capture.main(["123", "--name", "maszk", "--dry-run"], lambda _a: payload) == 0
+    output = capsys.readouterr().out
+    assert "987654321" not in output and "2026-12-01" not in output
+
+    unknown = {"987654321": {"zoneNum": 1}}
+    assert capture.main(["123", "--name", "maszk", "--dry-run"], lambda _a: unknown) == 1
+    assert "987654321" not in capsys.readouterr().out

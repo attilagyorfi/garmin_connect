@@ -53,6 +53,18 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+_SAFE_KEY = re.compile(r"(?:\[\])*[A-Za-z_]+[0-9]?(?:\[\])*|(?:\[\])+|\(gyökér\)")
+
+
+def display_paths(paths: list[str]) -> list[str]:
+    """Field paths for the console: list indexes collapsed, ID- or date-like key names masked."""
+    shown = set()
+    for path in paths:
+        parts = re.sub(r"\[\d+\]", "[]", path).split(".")
+        shown.add(".".join(part if _SAFE_KEY.fullmatch(part) else "<szám/dátum kulcs>" for part in parts))
+    return sorted(shown)
+
+
 def _within(value: Any, low: float, high: float) -> bool:
     return _is_number(value) and low <= value <= high
 
@@ -146,14 +158,14 @@ def build_fixture_entry(name: str, payload: Any) -> tuple[dict[str, Any], list[s
         raise ValueError("Az anonimizált válaszban szöveges adat maradt. Nem mentem.")
     expected = extract_hr_zone_minutes(clean)
     if not any(expected):
-        names = ", ".join(sorted({re.sub(r"\[\d+\]", "[]", path) for path in dropped})) or "nincs"
+        names = ", ".join(display_paths(dropped)) or "nincs"
         raise ValueError(
             "A feldolgozó nem talált zónapercet ebben a válaszban. Nem mentem. "
             f"Lehet, hogy a Garmin új formát küld. Elhagyott mezők: {names}"
         )
     if expected != extract_hr_zone_minutes(payload):
         raise ValueError("Az anonimizálás megváltoztatta a zónapercek értékét. Nem mentem, nézd meg a választ.")
-    entry = {"name": name, "origin": ORIGIN, "payload": clean, "expected_minutes": [round(value, 4) for value in expected]}
+    entry = {"name": name, "origin": ORIGIN, "payload": clean, "expected_minutes": expected}
     return entry, kept, dropped
 
 
@@ -185,7 +197,7 @@ def _fetch_from_garmin(activity_id: str) -> Any:
         load_dotenv(ROOT / ".env.local", override=False)
     from garmin_sync import GarminSync
 
-    client = GarminSync().authenticate()
+    client = GarminSync(cache_dir=ROOT / "data").authenticate()
     return client.get_activity_hr_in_timezones(activity_id)
 
 
@@ -228,7 +240,7 @@ def main(
     print("Ezt hagytam meg:")
     print(json.dumps(entry, indent=2, ensure_ascii=False))
     print(f"\nMeghagyott mezők ({len(kept)}): {', '.join(kept) or 'nincs'}")
-    dropped_names = sorted({re.sub(r"\[\d+\]", "[]", path) for path in dropped})
+    dropped_names = display_paths(dropped)
     print(f"Elhagyott mezők ({len(dropped)}): {', '.join(dropped_names) or 'nincs'}")
     if args.dry_run:
         print("\nPróbafuttatás, nem mentettem.")
