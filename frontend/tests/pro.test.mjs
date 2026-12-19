@@ -14,3 +14,17 @@ test("only the listed features are locked", () => {
   assert.equal(isProLocked(data, "event_plans"), true);
   assert.equal(isProLocked(data, "dashboard"), false);
 });
+
+import { formatHuf, proReturnNotice } from "../src/lib/pro.js";
+
+test("prices are shown in Hungarian format", () => {
+  assert.equal(formatHuf(2990), "2\u00a0990 Ft");
+  assert.equal(formatHuf(29900), "29\u00a0900 Ft");
+});
+
+test("the return from Stripe gets a short notice", () => {
+  assert.match(proReturnNotice("?pro=success"), /Köszönjük/);
+  assert.match(proReturnNotice("?pro=cancel"), /megszakadt/);
+  assert.equal(proReturnNotice("?pro=other"), "");
+  assert.equal(proReturnNotice(""), "");
+});

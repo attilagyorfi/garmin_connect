@@ -29,7 +29,7 @@ jobs:
       - name: Vercel functions import with production dependencies only
         run: |
           python -m venv /tmp/prod && /tmp/prod/bin/pip install -q -r requirements.txt
-          /tmp/prod/bin/python -c "import api.admin, api.assistant, api.auth, api.dashboard, api.sessions, api.garmin, api.model, api.retrain, api.state, api.sync"
+          /tmp/prod/bin/python -c "import api.admin, api.assistant, api.auth, api.billing, api.dashboard, api.sessions, api.garmin, api.model, api.retrain, api.state, api.sync"
 
   frontend:
     runs-on: ubuntu-latest

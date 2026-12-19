@@ -32,7 +32,7 @@ decision:{title:"Zone 2 alapozás",duration:"45–70 perc",intensity:"közepes",
   coaching:{tips:[{key:"record",tone:"celebrate",priority:75,title:"Új egyéni csúcs: 5 km",message:"Új legjobb eredmény.",why:"A Garmin új rekordot rögzített.",action:"Ünnepeld meg."},{key:"sleep",tone:"warn",priority:75,title:"Alváshiány gyűlik",message:"Keveset aludtál.",why:"Átlag 6,1 óra.",action:"Feküdj le korábban."}],weekly:{weekStart:"2026-08-10",weekEnd:"2026-08-16",sessions:4,minutes:250,load:900,strengthMinutes:90,changePct:12,sleepHours:7.1,hrvChangePct:-3,summary:"A múlt héten 4 edzés, 4,2 óra edzésidő.",highlights:["Új egyéni csúcs: 5 km"],focus:"Feküdj le korábban."}},
   benchmarks:{profile:{sex:"male",age:35},demo:false,sources:[{key:"hunt2013",label:"HUNT 3 Fitness Study",citation:"Loe H et al. PLoS ONE 2013",url:"https://doi.org/10.1371/journal.pone.0064319",license:"CC BY 4.0"}],cards:[{key:"vo2max",title:"VO2max – aerob kapacitás",status:"ok",value:51,valueText:"51,0 ml/kg/perc",percentile:60,atLeast:false,level:2,category:"jó",cohort:"30–39 éves férfiak",headline:"Jobb, mint a veled egykorú férfiak kb. 60%-áé.",detail:"Referencia.",trend:null,nextGoal:"+4,4 ml/kg/perc kell a „kiváló” szinthez (80. percentilis).",confidence:"közepes",caveat:"Becsült érték.",sources:["hunt2013"]},{key:"steps",title:"Napi lépésszám",status:"missing",headline:"Nincs napi lépésszám adat.",valueText:"—",percentile:null,level:null,category:null,confidence:null,sources:["hunt2013"]}]}
 };
-const cloudPatches=[],authRequests=[];
+const cloudPatches=[],authRequests=[],billingCalls=[];
 let syncResponseMode="non-json",syncRequests=[],cloudStateFetches=0;
 let dashboardAvailable=false;
 let assistantState={consent:false,memoryEnabled:true,memory:[],conversation:[],usage:{questions:0,limit:15,remaining:15,tokenBudgetLeft:true}};
@@ -54,6 +54,10 @@ globalThis.fetch = async (input,options={}) => {
       return {ok:true,status:200,headers:{get:name=>name==="Content-Type"?"application/x-ndjson; charset=utf-8":null},body:{getReader:()=>({read:async()=>{if(!chunks.length)return {done:true};if(chunks.length===1)await streamGate;return {done:false,value:encoder.encode(chunks.shift())}}})}};
     }
     return {ok:true,status:200,json:async()=>({...assistantState,answer:"ok"}),text:async()=>""};
+  }
+  if(url.endsWith("/api/billing")){
+    if(options.method==="POST"){billingCalls.push(JSON.parse(options.body));const body={error:"A fizetési oldal most nem érhető el. Próbáld újra pár perc múlva."};return {ok:false,status:502,json:async()=>body,text:async()=>JSON.stringify(body)}}
+    return {ok:true,status:200,json:async()=>({enabled:true,available:true,prices:{monthly:2990,yearly:29900},subscribed:false,canManage:false}),text:async()=>""};
   }
   if(url.endsWith("/api/dashboard")&&!dashboardAvailable)return {ok:false,status:404,json:async()=>({error:"Még nincs szinkronizált Garmin-adat.",code:"no_dashboard_data"}),text:async()=>JSON.stringify({error:"Még nincs szinkronizált Garmin-adat.",code:"no_dashboard_data"})};
   if(url.endsWith("/api/model"))return {ok:true,status:200,json:async()=>({active:{id:7,trained_at:"2026-09-22T03:15:00+00:00",data_start:"2025-09-01",data_end:"2026-09-21",samples:340,model_mae:0.42,baseline_mae:0.61,eligible:true,active:true,promotion_reason:"A jelölt MAE-je jobb.",validation:{improvementPct:31.1,windowsWon:3,windowCount:3}},latest:null,readiness:{availableSamples:340,requiredSamples:132,progressPct:100,observedDays:365,dataStart:"2025-09-01",dataEnd:"2026-09-22",readyForValidation:true,coverage:[{key:"sleep_score",label:"Alváspontszám",availableDays:350,coveragePct:96},{key:"hrv",label:"Éjszakai HRV",availableDays:340,coveragePct:93},{key:"resting_hr",label:"Nyugalmi pulzus",availableDays:355,coveragePct:97},{key:"hybrid_load",label:"Edzésterhelés",availableDays:365,coveragePct:100},{key:"session_rpe",label:"Saját edzésérzet (RPE)",availableDays:40,coveragePct:11}]},schedule:{nextCheckAt:"2026-09-23T03:15:00+00:00",frequency:"daily"},lastRun:{checkedAt:"2026-09-22T03:15:00+00:00",status:"candidate_ready",due:true,reasons:["30 új adatnap érkezett"],dataEnd:"2026-09-22",message:"A validált jelölt aktiválva."}}),text:async()=>""};
@@ -498,6 +502,18 @@ try {
       const saveAccent = [...document.querySelectorAll("button")].find(node => node.textContent.trim() === "Választás mentése");
       await act(async () => saveAccent.click());
       if (!cloudPatches.some(patch=>patch.accent==="blue")) throw new Error("Az akcentusszín nem indított Neon-mentést.");
+      await act(async()=>new Promise(resolve=>setTimeout(resolve,0)));
+      const proCard=document.querySelector("#settings-pro");
+      if (!proCard?.textContent.includes("2\u00a0990 Ft / hó")||!proCard.textContent.includes("29\u00a0900 Ft / év")) throw new Error("A Pro árazás nem jelenik meg a Beállításokban.");
+      const yearly=[...proCard.querySelectorAll(".pro-plan-options button")].find(node=>node.textContent.includes("Éves"));
+      await act(async()=>yearly.click());
+      if (yearly.getAttribute("aria-pressed")!=="true") throw new Error("Az éves csomag nem választható ki.");
+      const startPro=[...proCard.querySelectorAll("button")].find(node=>node.textContent.trim()==="Előfizetés indítása");
+      await act(async()=>startPro.click());
+      await act(async()=>new Promise(resolve=>setTimeout(resolve,0)));
+      if (billingCalls.at(-1)?.action!=="checkout"||billingCalls.at(-1)?.plan!=="yearly") throw new Error("Az előfizetés indítása nem a választott csomaggal ment el.");
+      if (!proCard.querySelector('[role="alert"]')?.textContent.includes("Próbáld újra")) throw new Error("A sikertelen fizetésindítás hibaüzenete hiányzik.");
+      console.log("OK Pro árazás és fizetésindítás");
     }
     await act(async () => assertAccessible(label));
     console.log(`OK ${label}`);
