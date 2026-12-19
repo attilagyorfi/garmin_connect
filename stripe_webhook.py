@@ -4,8 +4,11 @@ Handled events:
 - `customer.subscription.created|updated|deleted|paused|resumed`: the subscription object is the source of truth
   (status, plan, trial end, period end). Trial expiry arrives here too: when a trial ends without payment Stripe
   moves the subscription to `paused` or `canceled`, and `has_pro` also stops a `trialing` row at its trial end.
-- `invoice.paid`: a renewal moves the period end forward and clears a payment problem.
-- `invoice.payment_failed`: an active subscription becomes `past_due`, which locks Pro until it is paid.
+- Renewal and failed payment: Stripe sends `customer.subscription.updated` with the new period end, or with
+  `past_due` (which locks Pro until it is paid). Only these subscription events write the status.
+- `invoice.paid` only moves the period end of an active subscription forward (never back, never the status), in case
+  it arrives before the subscription event. `invoice.payment_failed` is logged and acknowledged: a failed plan-change
+  invoice leaves the subscription active, so locking on it would shut out a paying user.
 
 Every request must carry a valid `Stripe-Signature` (HMAC-SHA256 with `STRIPE_WEBHOOK_SECRET`, at most five minutes
 old). Without the secret nothing is processed and Stripe gets 503, so it retries later.
@@ -99,7 +102,7 @@ def verify_signature(payload: bytes, header: str | None, secret: str, now: float
 # --- event parsing (pure) ---------------------------------------------------------------------------------------------
 
 def _ts(value: Any) -> datetime | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 253402300799:
         return None
     return datetime.fromtimestamp(value, tz=timezone.utc)
 
@@ -186,7 +189,13 @@ def _initialize(db: Any) -> None:
             received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     """)
-    db.execute("ALTER TABLE hybrid_subscriptions ADD COLUMN IF NOT EXISTS stripe_event_created TIMESTAMPTZ")
+    # Check the catalog first so a warm schema never takes the ALTER TABLE lock.
+    exists = db.execute(
+        """SELECT 1 FROM information_schema.columns
+           WHERE table_name = 'hybrid_subscriptions' AND column_name = 'stripe_event_created'""",
+    ).fetchone()
+    if not exists:
+        db.execute("ALTER TABLE hybrid_subscriptions ADD COLUMN IF NOT EXISTS stripe_event_created TIMESTAMPTZ")
     db.commit()
     SCHEMA_READY.add("stripe_webhook")
 
@@ -215,25 +224,13 @@ _UPSERT_SUBSCRIPTION = """
            OR EXCLUDED.status = ANY(%(access_statuses)s))
 """
 
+# Monotonic: only extends the period of a subscription that is already active; status and ordering stay untouched.
 _INVOICE_PAID = """
     UPDATE hybrid_subscriptions SET
-        status = 'active',
         current_period_ends_at = GREATEST(COALESCE(current_period_ends_at, %(period_end)s), %(period_end)s),
-        stripe_event_created = %(event_created)s,
-        updated_at = NOW()
-    WHERE stripe_subscription_id = %(stripe_subscription_id)s
-      AND status IN ('active', 'past_due', 'unpaid')
-      AND (stripe_event_created IS NULL OR stripe_event_created <= %(event_created)s)
-"""
-
-_INVOICE_FAILED = """
-    UPDATE hybrid_subscriptions SET
-        status = 'past_due',
-        stripe_event_created = %(event_created)s,
         updated_at = NOW()
     WHERE stripe_subscription_id = %(stripe_subscription_id)s
       AND status = 'active'
-      AND (stripe_event_created IS NULL OR stripe_event_created <= %(event_created)s)
 """
 
 
@@ -262,14 +259,14 @@ def _apply(db: Any, event: dict[str, Any]) -> str:
         state = invoice_state(obj)
         if state is None:
             return "ignored"
-        params = {**state, "event_created": created}
-        if kind == "invoice.paid":
-            # A zero invoice (trial start) says nothing about payment; the subscription event carries that state.
-            if state["amount_paid"] <= 0 or state["period_end"] is None:
-                return "ignored"
-            db.execute(_INVOICE_PAID, params)
-        else:
-            db.execute(_INVOICE_FAILED, params)
+        if kind == "invoice.payment_failed":
+            # The status change, if any, comes with customer.subscription.updated.
+            log.info("stripe_webhook payment_failed_seen")
+            return "ignored"
+        # A zero invoice (trial start) says nothing about payment; the subscription event carries that state.
+        if state["amount_paid"] <= 0 or state["period_end"] is None:
+            return "ignored"
+        db.execute(_INVOICE_PAID, state)
         return "applied"
     return "ignored"
 

@@ -225,7 +225,8 @@ def test_cancel_failed_payment_and_trial_end_are_stored(db, kind, status):
 def test_renewal_invoice_moves_period_end(db):
     assert _deliver(event("invoice.paid", invoice(new_api=True))) == "applied"
     (sql, params), = _writes(db)
-    assert sql.startswith("UPDATE hybrid_subscriptions SET status = 'active'") and "GREATEST" in sql
+    assert "GREATEST" in sql and "status = 'active'" in sql.split("WHERE")[1]
+    assert "SET status" not in sql and "stripe_event_created" not in sql
     assert params["stripe_subscription_id"] == "sub_1"
     assert params["period_end"] == datetime.fromtimestamp(NOW + 60 * 86400, tz=timezone.utc)
 
@@ -235,10 +236,10 @@ def test_zero_invoice_of_a_trial_is_not_a_payment(db):
     assert _writes(db) == []
 
 
-def test_failed_payment_invoice_marks_past_due(db):
-    assert _deliver(event("invoice.payment_failed", invoice())) == "applied"
-    (sql, params), = _writes(db)
-    assert "status = 'past_due'" in sql and "AND status = 'active'" in sql
+def test_failed_invoice_alone_never_locks_a_paying_user(db):
+    # E.g. a failed plan-change invoice: Stripe keeps the subscription active, so must we.
+    assert _deliver(event("invoice.payment_failed", invoice())) == "ignored"
+    assert _writes(db) == []
 
 
 def test_same_second_events_rank_by_lifecycle_stage():
@@ -377,10 +378,15 @@ def test_lifecycle_against_real_postgres(monkeypatch):
         deliver("invoice.paid", invoice(sub_id=sub_id, period_end=now + 60 * 86400), now + 30)
         assert row()["current_period_ends_at"] == datetime.fromtimestamp(now + 60 * 86400, tz=timezone.utc)
         # An older event delivered late does not roll the state back.
-        deliver("customer.subscription.updated", sub("past_due"), now + 25)
+        deliver("customer.subscription.updated", sub("past_due"), now + 15)
         assert row()["status"] == "active"
         deliver("invoice.payment_failed", invoice(sub_id=sub_id), now + 40)
+        assert row()["status"] == "active" and grants()
+        deliver("customer.subscription.updated", sub("past_due", period_end=now + 60 * 86400), now + 41)
         assert row()["status"] == "past_due" and not grants()
+        # A paid invoice does not reopen a past_due row on its own; the subscription event does.
+        deliver("invoice.paid", invoice(sub_id=sub_id, period_end=now + 90 * 86400), now + 42)
+        assert row()["status"] == "past_due"
         deliver("customer.subscription.deleted", sub("canceled"), now + 50)
         assert row()["status"] == "canceled" and not grants()
         # An event for an old, ended subscription does not replace a newer active one.
