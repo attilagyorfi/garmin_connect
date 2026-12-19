@@ -29,6 +29,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from psycopg.errors import UniqueViolation
+
 from cloud_cache import SCHEMA_READY, connect
 from subscriptions import ACCESS_STATUSES, PLANS, STATUSES, _initialize as _initialize_subscriptions
 
@@ -41,6 +43,18 @@ SUBSCRIPTION_EVENTS = (
     "customer.subscription.resumed",
 )
 INVOICE_EVENTS = ("invoice.paid", "invoice.payment_failed")
+# Stripe's `created` has one-second resolution and delivery order is not guaranteed. For two events of the same
+# second the later stage of the lifecycle wins, so `created(incomplete)` never undoes `updated(active)`.
+STATUS_RANK = {
+    "incomplete": 0, "trialing": 1, "active": 2,
+    "past_due": 3, "unpaid": 3, "paused": 3,
+    "canceled": 4, "incomplete_expired": 4,
+}
+
+
+def _rank_sql(column: str) -> str:
+    whens = " ".join(f"WHEN '{status}' THEN {rank}" for status, rank in STATUS_RANK.items())
+    return f"(CASE {column} {whens} ELSE 0 END)"
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +84,7 @@ def verify_signature(payload: bytes, header: str | None, secret: str, now: float
         key, _, value = part.strip().partition("=")
         if key == "t":
             timestamp = value
-        elif key == "v1" and value:
+        elif key == "v1" and value and value.isascii():
             signatures.append(value)
     if not timestamp or not timestamp.isdigit() or not signatures:
         raise WebhookError("signature malformed")
@@ -194,7 +208,9 @@ _UPSERT_SUBSCRIPTION = """
         stripe_subscription_id = EXCLUDED.stripe_subscription_id,
         stripe_event_created = EXCLUDED.stripe_event_created,
         updated_at = NOW()
-    WHERE (s.stripe_event_created IS NULL OR s.stripe_event_created <= EXCLUDED.stripe_event_created)
+    WHERE (s.stripe_event_created IS NULL OR s.stripe_event_created < EXCLUDED.stripe_event_created
+           OR (s.stripe_event_created = EXCLUDED.stripe_event_created
+               AND """ + _rank_sql("EXCLUDED.status") + " >= " + _rank_sql("s.status") + """))
       AND (s.stripe_subscription_id IS NULL OR s.stripe_subscription_id = EXCLUDED.stripe_subscription_id
            OR EXCLUDED.status = ANY(%(access_statuses)s))
 """
@@ -232,8 +248,9 @@ def _apply(db: Any, event: dict[str, Any]) -> str:
         if state["user_id"] is None:
             # Fall back to the row that already holds this subscription or customer.
             row = db.execute(
-                "SELECT user_id FROM hybrid_subscriptions WHERE stripe_subscription_id = %s OR stripe_customer_id = %s",
-                (state["stripe_subscription_id"], state["stripe_customer_id"]),
+                """SELECT user_id FROM hybrid_subscriptions WHERE stripe_subscription_id = %s OR stripe_customer_id = %s
+                   ORDER BY (stripe_subscription_id = %s) DESC NULLS LAST LIMIT 1""",
+                (state["stripe_subscription_id"], state["stripe_customer_id"], state["stripe_subscription_id"]),
             ).fetchone()
             if not row:
                 log.warning("stripe_webhook unknown_user type=%s", kind)
@@ -258,7 +275,7 @@ def _apply(db: Any, event: dict[str, Any]) -> str:
 
 
 def handle_event(payload: bytes, signature_header: str | None, now: float | None = None) -> str:
-    """Verify, deduplicate and apply one delivery. Returns applied, duplicate or ignored; raises WebhookError."""
+    """Verify, deduplicate and apply one delivery. Returns applied, duplicate, ignored or conflict; raises WebhookError."""
     verify_signature(payload, signature_header, webhook_secret(), now)
     try:
         event = json.loads(payload.decode("utf-8"))
@@ -268,6 +285,8 @@ def handle_event(payload: bytes, signature_header: str | None, now: float | None
         raise WebhookError("payload not an event")
     if not isinstance((event.get("data") or {}).get("object"), dict):
         raise WebhookError("payload not an event")
+    if _ts(event.get("created")) is None:
+        raise WebhookError("payload without created time")
     if event.get("livemode") is True:
         log.warning("stripe_webhook live_event_ignored type=%s", event["type"])
         return "ignored"
@@ -283,7 +302,16 @@ def handle_event(payload: bytes, signature_header: str | None, now: float | None
         if not inserted:
             db.rollback()
             return "duplicate"
-        result = _apply(db, event)
+        try:
+            result = _apply(db, event)
+        except UniqueViolation:
+            # The Stripe ids already belong to another user's row. Retrying cannot fix that, so record the event
+            # as seen, leave every row untouched and acknowledge it.
+            db.rollback()
+            db.execute("INSERT INTO hybrid_stripe_events (event_id, event_type) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                       (event["id"], event["type"]))
+            result = "conflict"
+            log.warning("stripe_webhook id_conflict type=%s", event["type"])
         # The event id and the state change commit together: if applying fails, Stripe's retry is processed again.
         db.commit()
         log.info("stripe_webhook %s type=%s", result, event["type"])

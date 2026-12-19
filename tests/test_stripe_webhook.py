@@ -84,6 +84,12 @@ def test_missing_or_malformed_signature_is_rejected(header):
     assert info.value.status == 400
 
 
+def test_non_ascii_signature_is_rejected_not_crashing():
+    with pytest.raises(stripe_webhook.WebhookError) as info:
+        stripe_webhook.verify_signature(b"{}", f"t={NOW},v1=\u00e9\u00e9", SECRET, now=NOW)
+    assert info.value.status == 400
+
+
 def test_wrong_secret_or_changed_body_is_rejected():
     with pytest.raises(stripe_webhook.WebhookError):
         stripe_webhook.verify_signature(b"{}", sign(b"{}", secret="whsec_other"), SECRET, now=NOW)
@@ -186,7 +192,7 @@ def _writes(db):
 def test_created_event_upserts_the_subscription(db):
     assert _deliver(event("customer.subscription.created", subscription())) == "applied"
     (sql, params), = _writes(db)
-    assert "ON CONFLICT (user_id) DO UPDATE" in sql and "stripe_event_created <= EXCLUDED.stripe_event_created" in sql
+    assert "ON CONFLICT (user_id) DO UPDATE" in sql and "stripe_event_created < EXCLUDED.stripe_event_created" in sql
     assert params["user_id"] == USER_ID and params["status"] == "active"
     assert params["event_created"] == datetime.fromtimestamp(NOW, tz=timezone.utc)
     assert db.committed == 1 and db.closed
@@ -235,6 +241,22 @@ def test_failed_payment_invoice_marks_past_due(db):
     assert "status = 'past_due'" in sql and "AND status = 'active'" in sql
 
 
+def test_same_second_events_rank_by_lifecycle_stage():
+    sql = stripe_webhook._UPSERT_SUBSCRIPTION
+    assert "s.stripe_event_created < EXCLUDED.stripe_event_created" in sql
+    assert stripe_webhook.STATUS_RANK["incomplete"] < stripe_webhook.STATUS_RANK["active"]
+    assert stripe_webhook.STATUS_RANK["active"] < stripe_webhook.STATUS_RANK["canceled"]
+
+
+def test_id_conflict_with_another_user_is_acknowledged_without_changes(db, monkeypatch):
+    from psycopg.errors import UniqueViolation
+
+    monkeypatch.setattr(stripe_webhook, "_apply", lambda *_: (_ for _ in ()).throw(UniqueViolation("dup")))
+    assert _deliver(event("customer.subscription.created", subscription())) == "conflict"
+    assert db.rolled_back == 1 and db.committed == 1 and "evt_1" in db.seen
+    assert _writes(db) == []
+
+
 def test_unknown_user_without_existing_row_is_acknowledged(db):
     assert _deliver(event("customer.subscription.created", subscription(user_id=None))) == "ignored"
     assert _writes(db) == [] and db.committed == 1
@@ -247,7 +269,8 @@ def test_other_and_live_events_are_ignored_without_database(monkeypatch):
     assert _deliver(payload) == "ignored"
 
 
-@pytest.mark.parametrize("body", [b"not json", b"[]", b'{"id": "evt_1"}', b'{"id":"evt_1","type":"x","data":{}}'])
+@pytest.mark.parametrize("body", [b"not json", b"[]", b'{"id": "evt_1"}', b'{"id":"evt_1","type":"x","data":{}}',
+                                  b'{"id":"evt_1","type":"invoice.paid","data":{"object":{}}}'])
 def test_malformed_event_is_rejected(body):
     with pytest.raises(stripe_webhook.WebhookError):
         _deliver(body)
@@ -365,6 +388,26 @@ def test_lifecycle_against_real_postgres(monkeypatch):
         deliver("customer.subscription.created", new_sub, now + 60)
         deliver("customer.subscription.updated", sub("incomplete_expired"), now + 70)
         assert row()["status"] == "active" and grants()
+        # Same second, delivered in reverse: created(incomplete) must not undo updated(active).
+        third = sub_id + "x"
+        deliver("customer.subscription.updated", subscription("active", sub_id=third, user_id=user_id,
+                                                              period_end=now + 30 * 86400), now + 80)
+        deliver("customer.subscription.created", subscription("incomplete", sub_id=third, user_id=user_id), now + 80)
+        assert row()["status"] == "active" and grants()
+        # ...but in the same second a cancellation still wins over active.
+        deliver("customer.subscription.deleted", subscription("canceled", sub_id=third, user_id=user_id), now + 80)
+        assert row()["status"] == "canceled"
+        # Ids that belong to another user: acknowledged, nothing changes.
+        other = str(uuid.uuid4())
+        with psycopg.connect(PG_URL) as conn:
+            conn.execute("INSERT INTO hybrid_users (id, email, password_hash, display_name) VALUES (%s, %s, 'x', 'T')",
+                         (other, f"{other}@example.test"))
+        try:
+            result, _ = deliver("customer.subscription.created", subscription("active", sub_id=third, user_id=other), now + 90)
+            assert result == "conflict" and subscriptions.load_subscription(other) is None
+        finally:
+            with psycopg.connect(PG_URL) as conn:
+                conn.execute("DELETE FROM hybrid_users WHERE id = %s", (other,))
     finally:
         with psycopg.connect(PG_URL) as conn:
             conn.execute("DELETE FROM hybrid_users WHERE id = %s", (user_id,))
