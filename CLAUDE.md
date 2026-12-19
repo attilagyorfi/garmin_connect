@@ -28,8 +28,10 @@ Magyar nyelvű edzésdöntés-támogató alkalmazás hibrid sportolóknak (futá
 ## Munkamenet
 
 - Minden változás külön ágon készül, PR-ral. Merge után a helyi `main` frissítése és az ág törlése csak akkor, ha a PR állapota tényleg `MERGED`.
-- Interaktív munkamenetben commit/PR csak a felhasználó kérésére, és a PR-t a felhasználó mergeli.
-- Az éjszakai felhős fejlesztés (2026-12-17-i döntés) a `docs/BACKLOG.md` legfelső nyitott tételén dolgozik: PR-t nyit, egy független felülvizsgáló agent átnézi, és zöld CI után automatikusan mergel. Kivétel, amit mindig a felhasználó mergel: adatbázis-séma, fizetés, jogosultság és hitelesítés, adattörlés, éles környezeti változó, valamint a `[JÓVÁHAGYÁS]` jelölésű tételek.
+- Interaktív munkamenetben commit/PR csak a felhasználó kérésére.
+- A felhős fejlesztési kör (2026-12-17-i döntés, 2026-12-19 óta kétóránként) a `docs/BACKLOG.md` legfelső nyitott tételén dolgozik, amelyen még nem dolgozik nyitott PR. PR-t nyit, egy független felülvizsgáló agent átnézi, és zöld CI után a PR-t az agent mergeli (2026-12-19-i felhatalmazás).
+- Érzékeny PR-nál (adatbázis-séma vagy migráció, fizetés, jogosultság és hitelesítés, adattörlés, környezeti változó, deploy-konfiguráció, `[JÓVÁHAGYÁS]` jelölésű tétel) egy második független felülvizsgáló is kell, és csak a kettő együttes jóváhagyásával mergelhető. A migráció csak hozzáadhat (új tábla, oszlop, index).
+- Mindig a felhasználó dönt: visszafordíthatatlan adattörlésről (tábla vagy oszlop eldobása, adattörlő migráció vagy szkript), arról a PR-ról, amely előzetes kézi éles beállítás nélkül élesben hibát okozna, és a külső emberi döntést kérő tételekről (jogi ellenőrzés, fizetős előfizetés, beadás harmadik félnek). Ilyenkor a PR nyitva marad „Attila döntése kell” kommenttel.
 
 ## Szövegezés – természetes magyar
 
