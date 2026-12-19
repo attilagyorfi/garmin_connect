@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler
 
 from assistant import AssistantError, ask, decide_proposal, load_assistant_state, public_state, update_settings
 from auth_store import current_user
+from subscriptions import LOCKED_MESSAGE, has_pro
 
 
 class handler(BaseHTTPRequestHandler):
@@ -62,6 +63,9 @@ class handler(BaseHTTPRequestHandler):
             if not user:
                 self._send({"error": "Ehhez be kell jelentkezned."}, 401)
                 return
+            if not has_pro(user):
+                self._send({"error": LOCKED_MESSAGE, "code": "pro_required"}, 403)
+                return
             self._send(public_state(load_assistant_state(user["id"]), user["id"]))
         except Exception:
             self._send({"error": "Nem sikerült betölteni az Edzőtársat. Próbáld újra pár perc múlva."}, 503)
@@ -71,6 +75,9 @@ class handler(BaseHTTPRequestHandler):
             user = current_user(self.headers)
             if not user:
                 self._send({"error": "Ehhez be kell jelentkezned."}, 401)
+                return
+            if not has_pro(user):
+                self._send({"error": LOCKED_MESSAGE, "code": "pro_required"}, 403)
                 return
             size = int(self.headers.get("Content-Length", "0"))
             if size <= 0 or size > 16_384:
