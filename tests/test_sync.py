@@ -50,6 +50,36 @@ def test_sync_enriches_cardio_activity_with_read_only_hr_zones(tmp_path):
     assert payload["activities"][0]["hr_zone_minutes"][0]["zoneNumber"] == 2
 
 
+def test_sync_skips_hr_zone_detail_when_summary_has_zone_seconds(tmp_path):
+    calls = []
+
+    class FakeClient:
+        def get_activities_by_date(self, *_args, **_kwargs):
+            return [
+                {"activityId": 7, "activityType": {"typeKey": "running"}, "startTimeLocal": "2026-08-14 08:00:00", "duration": 3600, "hrTimeInZone_2": 1800},
+                {"activityId": 8, "activityType": {"typeKey": "cycling"}, "startTimeLocal": "2026-08-15 08:00:00", "duration": 3600},
+            ]
+
+        def get_activity_hr_in_timezones(self, activity_id):
+            calls.append(activity_id)
+            return [{"zoneNumber": 2, "secsInZone": 1800}]
+
+        def get_hrv_data(self, _day):
+            return {}
+
+        def get_sleep_data(self, _day):
+            return {}
+
+        def get_heart_rates(self, _day):
+            return {}
+
+    sync = GarminSync(tmp_path)
+    sync.client = FakeClient()
+    payload = sync.sync(30)
+    assert calls == ["8"]
+    assert payload["activities"][0].get("hr_zone_minutes") is None
+
+
 def test_all_activities_uses_read_only_pagination(tmp_path):
     class FakeClient:
         def get_activities(self, start, limit):

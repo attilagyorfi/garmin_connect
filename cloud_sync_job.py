@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from analytics import summary_hr_zones
 from cloud_cache import SCHEMA_READY, load_user_json, save_user_json, sync_lock
 from cloud_dashboard import DASHBOARD_KEY, RAW_CACHE_KEY
 from dashboard_api import build_dashboard_payload
@@ -296,7 +297,7 @@ def _advance_activities(job: dict[str, Any], sync: GarminSync, store: SyncStore)
     if job.get("activity_overlap"):
         job["new_activity_ids"] = sorted(set(store.staged("activity")) - _activity_ids(base))
         earliest = _incremental_wellness_start(job, base, earliest)
-    candidates = [item for item in activities if _is_cardio(item) and item.get("activityId") and item.get("hr_zone_minutes") is None and _is_new_in_run(job, item)]
+    candidates = [item for item in activities if _is_cardio(item) and item.get("activityId") and item.get("hr_zone_minutes") is None and summary_hr_zones(item) is None and _is_new_in_run(job, item)]
     job.update(phase="hr_zones", hr_zone_ids=[str(item["activityId"]) for item in candidates], hr_zones_total=len(candidates), hr_zones_done=0, earliest_date=earliest.isoformat(), progress=32, message="Letöltjük az edzéseid pulzuszónáit…")
 
 
