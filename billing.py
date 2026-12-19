@@ -176,4 +176,5 @@ def billing_status(user: dict[str, Any]) -> dict[str, Any]:
         "prices": PRICES_HUF,
         "subscribed": bool(record.get("stripe_subscription_id") and record.get("status") in MANAGED_STATUSES),
         "canManage": bool(record.get("stripe_customer_id")),
+        "paymentIssue": record.get("status") in ("past_due", "unpaid"),
     }

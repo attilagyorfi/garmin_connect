@@ -23,8 +23,8 @@ export function ProPlanCard(){
       <div><b>Ingyenes marad</b><ul><li>Garmin-szinkron</li><li>Áttekintés és trendek</li><li>Napi edzésjavaslat</li><li>Alap tippek</li></ul></div>
       <div><b>Pro</b><ul><li>Edzőtárs</li><li>Felkészülési terv versenyre, túrára</li><li>Összevetés a korosztályoddal</li><li>Letölthető heti jelentés</li></ul></div>
     </div>
-    {status.subscribed?<p>Van élő előfizetésed. Köszönjük!</p>:<div className="pro-plan-options" role="group" aria-label="Csomag választása">{PLANS.map(item=><button key={item.key} type="button" className={plan===item.key?"selected":""} aria-pressed={plan===item.key} onClick={()=>setPlan(item.key)}><b>{item.label}</b><span>{formatHuf(prices[item.key])} / {item.unit}</span></button>)}</div>}
-    <p className="pro-plan-meta">Az árak bruttó árak, az ÁFA-t tartalmazzák.{status.available?"":" Az online fizetés hamarosan indul."}</p>
+    {status.subscribed?<p>{status.paymentIssue?"A legutóbbi fizetés nem sikerült. Az Előfizetés kezelése gombbal rendezheted.":"Van érvényes előfizetésed."}</p>:<div className="pro-plan-options" role="group" aria-label="Csomag választása">{PLANS.map(item=><button key={item.key} type="button" className={plan===item.key?"selected":""} aria-pressed={plan===item.key} onClick={()=>setPlan(item.key)}><b>{item.label}</b><span>{formatHuf(prices[item.key])} / {item.unit}</span></button>)}</div>}
+    <p className="pro-plan-meta">Az árak bruttók, az áfát is tartalmazzák.{status.available?"":" Az online fizetés hamarosan indul."}</p>
     {error&&<p className="pro-plan-error" role="alert">{error}</p>}
     {status.available&&<div className="pro-plan-actions">
       {!status.subscribed&&<button type="button" className="primary" disabled={busy} onClick={()=>go("checkout")}>Előfizetés indítása</button>}

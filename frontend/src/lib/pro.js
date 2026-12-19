@@ -11,4 +11,4 @@ export async function startBilling(action,plan){const response=await fetch("/api
 // Hungarian style always groups thousands ("2 990 Ft"); Intl leaves four-digit numbers ungrouped.
 export const formatHuf=value=>`${String(Math.round(Number(value)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,"\u00a0")} Ft`;
 // Stripe sends people back with ?pro=success or ?pro=cancel.
-export function proReturnNotice(search){const value=new URLSearchParams(search||"").get("pro");if(value==="success")return "Köszönjük! Az előfizetésed pár percen belül él.";if(value==="cancel")return "A fizetés megszakadt, nem vontunk le semmit. Bármikor újrakezdheted.";return ""}
+export function proReturnNotice(search){const value=new URLSearchParams(search||"").get("pro");if(value==="success")return "Köszönjük! Az előfizetésed pár percen belül elindul.";if(value==="cancel")return "A fizetés megszakadt, nem vontunk le semmit. Bármikor újrakezdheted.";return ""}

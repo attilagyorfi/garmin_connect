@@ -71,7 +71,7 @@ def test_status_without_keys_reads_nothing(monkeypatch):
     monkeypatch.setenv("PRO_ENABLED", "1")
     status = billing.billing_status(USER)
     assert status["enabled"] is True and status["available"] is False
-    assert status["subscribed"] is False and status["canManage"] is False
+    assert status["subscribed"] is False and status["canManage"] is False and status["paymentIssue"] is False
 
 
 def test_status_with_subscription(monkeypatch, configured):
@@ -79,7 +79,7 @@ def test_status_with_subscription(monkeypatch, configured):
         "status": "active", "stripe_customer_id": "cus_1", "stripe_subscription_id": "sub_1"})
     status = billing.billing_status(USER)
     assert status == {"enabled": True, "available": True, "prices": {"monthly": 2990, "yearly": 29900},
-                      "subscribed": True, "canManage": True}
+                      "subscribed": True, "canManage": True, "paymentIssue": False}
 
 
 # --- checkout and portal ---------------------------------------------------------------------------------------------
@@ -296,3 +296,9 @@ def test_endpoint_checkout_unavailable_without_keys(monkeypatch):
 @pytest.mark.parametrize("payload", [{"action": "refund"}, ["checkout"], {"action": "checkout", "plan": "x"}])
 def test_endpoint_rejects_bad_requests(configured, payload):
     assert _call(_endpoint(), "do_POST", payload).status == 400
+
+
+def test_status_flags_failed_payment(monkeypatch, configured):
+    monkeypatch.setattr(billing, "load_billing_record", lambda user_id: {
+        "status": "past_due", "stripe_customer_id": "cus_1", "stripe_subscription_id": "sub_1"})
+    assert billing.billing_status(USER)["paymentIssue"] is True

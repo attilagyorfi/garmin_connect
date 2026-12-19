@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 
 from auth_email import _public_base_url
 from auth_store import current_user
-from billing import BillingError, billing_status, create_checkout_url, create_portal_url
+from billing import BillingError, billing_status, checkout_available, create_checkout_url, create_portal_url
 
 
 class handler(BaseHTTPRequestHandler):
@@ -44,12 +44,15 @@ class handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise BillingError("Érvénytelen kérés.")
             action = payload.get("action")
-            if action == "checkout":
-                url = create_checkout_url(user, str(payload.get("plan", "")), _public_base_url(self.headers))
-            elif action == "portal":
-                url = create_portal_url(user, _public_base_url(self.headers))
-            else:
+            if action not in ("checkout", "portal"):
                 raise BillingError("Ismeretlen művelet.")
+            if not checkout_available():
+                raise BillingError("Az előfizetés most nem érhető el.", 404, "billing_unavailable")
+            base_url = _public_base_url(self.headers)
+            if action == "checkout":
+                url = create_checkout_url(user, str(payload.get("plan", "")), base_url)
+            else:
+                url = create_portal_url(user, base_url)
             self._send({"url": url})
         except BillingError as exc:
             self._send({"error": str(exc), **({"code": exc.code} if exc.code else {})}, exc.status)
