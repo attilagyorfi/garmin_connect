@@ -40,3 +40,8 @@ test("a Ma oldal döntéskártyája telefonon egy oszlopba tördelődik, a felir
 test("a telefonos stíluslap nem rejti el a túllógást, hanem megszünteti", () => {
   assert.doesNotMatch(mobile, /overflow-x:(hidden|clip)/);
 });
+
+test("az alsó sáv zárolt gombja is megtartja az ikonját (a zárolt kártya stílusa nem nyomja össze)", () => {
+  assert.match(mobile, /\.mobile-nav button\{margin:6px 2px;padding:4px 2px\}/);
+  assert.match(mobile, /\.mobile-nav button svg,\.mobile-more-list button svg\{flex-shrink:0\}/);
+});
