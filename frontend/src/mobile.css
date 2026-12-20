@@ -11,7 +11,8 @@
   .mobile-topbar{display:flex;align-items:center;height:auto;min-height:56px;margin:0;padding:0 14px;padding-top:env(safe-area-inset-top);background:#101111;border-bottom:1px solid #252626}
   .mobile-nav{position:fixed;z-index:90;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);height:calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));padding:0 4px env(safe-area-inset-bottom);background:#101111;border-top:1px solid #2a2b2b}
   .mobile-nav button,.mobile-more-list button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;border:0;border-radius:10px;background:transparent;color:#b8bab9;font:500 12px/1.1 Geist,Arial,sans-serif;cursor:pointer}
-  .mobile-nav button{margin:6px 2px}
+  .mobile-nav button{margin:6px 2px;padding:4px 2px}
+  .mobile-nav button svg,.mobile-more-list button svg{flex-shrink:0}
   .mobile-nav button.active,.mobile-more-list button.active{background:#12302c;color:#f7fffd}
   .mobile-nav button.active svg,.mobile-more-list button.active svg{color:var(--accent)}
   .mobile-nav button:focus-visible,.mobile-more-list button:focus-visible,.mobile-more .close:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
