@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:navigation": "node scripts/test-navigation.mjs",
-    "test:unit": "node --test tests/*.test.mjs"
+    "test:unit": "node --test tests/*.test.mjs",
+    "test:pwa": "node scripts/test-pwa.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "5.0.4",
