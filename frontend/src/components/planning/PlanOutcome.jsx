@@ -200,7 +200,7 @@ export function PlanOutcomeHistory({
             </div>
           </article>
           <div className="plan-history-table-wrap" tabIndex={0} role="region" aria-label="Tervek és teljesítések táblázata (vízszintesen görgethető)">
-            <table className="plan-history-table">
+            <table className="plan-history-table mobile-cards">
               <thead>
                 <tr>
                   <th>HÉT</th>
@@ -214,8 +214,8 @@ export function PlanOutcomeHistory({
               <tbody>
                 {[...history.dataWeeks].reverse().map((week) => (
                   <tr key={week.from}>
-                    <td>{week.periodLabel}</td>
-                    <td>
+                    <td data-label="HÉT">{week.periodLabel}</td>
+                    <td data-label="TERV / TÉNY IDŐ">
                       {week.weekPlans.length
                         ? formatMinutes(week.plannedMinutes)
                         : "Nincs terv"}{" "}
@@ -224,20 +224,20 @@ export function PlanOutcomeHistory({
                         ? formatMinutes(week.actualMinutes)
                         : "Nincs edzésadat"}
                     </td>
-                    <td>
+                    <td data-label="TERVKÖVETÉS">
                       {week.adherence === null ? "Nincs terv" : `${week.adherence}%`}
                     </td>
-                    <td>
+                    <td data-label="ÁTLAGOS RPE">
                       {week.averageRpe === null
                         ? "Nincs adat"
                         : `${week.averageRpe.toLocaleString("hu-HU", { maximumFractionDigits: 1 })} / 10`}
                     </td>
-                    <td>
+                    <td data-label="TERVMÓDOSÍTÁS">
                       {week.adjustment === null
                         ? "Nincs rögzített módosítás"
                         : `${week.adjustment > 0 ? "+" : ""}${week.adjustment.toLocaleString("hu-HU", { maximumFractionDigits: 1 })}% edzésidő`}
                     </td>
-                    <td>
+                    <td data-label="ÉRTÉKELÉS">
                       <span className={`plan-history-status ${week.statusTone}`}>
                         {week.status}
                       </span>
