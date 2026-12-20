@@ -46,7 +46,7 @@ A felület minden szövege olyan legyen, mintha egy jó edző írná, nem gép. 
 
 ## Felület – tartós design-szabályok
 
-- Elsődleges cél egy kb. 1920 px-es asztali alkalmazás. Kényelmes asztali olvashatóság: törzs- és táblázatszöveg 14–16 px, metaadat legalább 11–12 px, navigáció kb. 16 px, ikonok 22–24 px, elsődleges vezérlők 42–48 px magasak, fő KPI-értékek legalább 21 px. A dashboard használja ki a nézet magasságát; a kártyák legyenek levegősek és áttekinthetők.
+- Elsődleges cél egy kb. 1920 px-es asztali alkalmazás, és 2026-12-20 óta a telefon is (telepíthető webapp, 390–430 px széles kijelző): telefonon alsó navigáció, egy oszlopos kártyák, legalább 44 px-es érintési célok. Az alábbi méretek az asztali nézetre vonatkoznak. Kényelmes asztali olvashatóság: törzs- és táblázatszöveg 14–16 px, metaadat legalább 11–12 px, navigáció kb. 16 px, ikonok 22–24 px, elsődleges vezérlők 42–48 px magasak, fő KPI-értékek legalább 21 px. A dashboard használja ki a nézet magasságát; a kártyák legyenek levegősek és áttekinthetők.
 - A Hybrid Athlete SVG-jel teljes oldalsávos logóként mindig jól látható, natív 4:3 arányban, olvasható feliratal; összecsukott oldalsávban külön kompakt jel. Onboardingban és belépési állapotokban is ezt a jelet használd, ne helyettesítőt.
 - A termék laikusoknak fordítja le a sportadatokat: minden látható KPI-hoz és rövidítéshez közérthető magyar magyarázat kell egérrel és billentyűzetes fókusszal is elérhetően (mit mér, miért fontos, mit jelent a magas/alacsony érték).
 - Magyarázatot csak szaggatottan aláhúzott szöveg/érték fölötti tooltip ad. **Kérdőjel-ikon vagy „?” jelvény nem lehet.** Ahol egy sor lenyitható részletezést ad, oda nem kell külön tooltip.
