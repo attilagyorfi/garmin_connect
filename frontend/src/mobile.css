@@ -123,15 +123,16 @@
    és néhány 28–44 px-es címet; telefonon ezeket egy szűkebb, jól olvasható sávba húzzuk. */
 @media (max-width:760px){
   .app.phone .content{font-size:15px;line-height:1.5}
+  /* Az alsó menü és a kerek Edzőtárs-gomb ne takarja az oldal utolsó elemét */
+  .app.phone .content,.app.phone .collapsed+.content{padding-bottom:calc(var(--mobile-nav-h) + 84px + env(safe-area-inset-bottom))}
   /* Címek: kisebb, de egyértelmű lépcső */
   .app.phone .content h1{font-size:22px!important;line-height:1.2}
   .app.phone .content h2{font-size:19px!important;line-height:1.25;overflow-wrap:anywhere}
   .app.phone .content h3{font-size:16px!important;line-height:1.3}
   /* Folyószöveg és listák */
-  .app.phone .content p,.app.phone .content li,.app.phone .content dd{font-size:15px!important;line-height:1.5}
+  .app.phone .content :is(p,li,dd):not(.recharts-wrapper *){font-size:15px;line-height:1.5}
   /* Kis feliratok, címkék, metaadatok: legalább 12 px */
-  .app.phone .content :is(span,b,em,i,small,label,dt,td,th,a,time,div):not(svg *){font-size:max(12px,1em)}
-  .app.phone .content :is(small,label,.eyebrow,time){font-size:12px!important;line-height:1.4}
+  .app.phone .content :is(small,.eyebrow,time,label:not([class])){font-size:12px!important;line-height:1.4}
   .app.phone .content .eyebrow{letter-spacing:.1em}
   /* Gombok és űrlapmezők: 16 px-es mező, így iPhone-on nem nagyít rá a böngésző */
   .app.phone .content button,.modal button,.onboarding-backdrop button{font-size:14px!important;line-height:1.2}
@@ -140,10 +141,11 @@
   .overview-kpis .card>strong{font-size:26px!important}
   .goal-hero .goal-score>strong{font-size:34px!important}
   .benchmark-card .benchmark-value{font-size:20px!important}
-  .checkin-gate h2{font-size:22px!important}
+  .app.phone .content .checkin-gate h2{font-size:22px!important}
   /* A napi kérdések mentőgombja a mező alá kerül, nem tördelődik három sorba */
   .check-footer{grid-template-columns:1fr!important}
   .check-footer button{min-height:48px}
+  .trend-summary .card>span,.zone-row>b,.zone-row>strong,.goal-progress>span{font-size:12px}
   /* Grafikonfeliratok */
   .app.phone .content svg text{font-size:11px}
   /* Egymás melletti kártyák egy oszlopba */
@@ -155,9 +157,11 @@
   .assistant-launcher>span:not([class*="badge"]){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
   /* Kezdő beállítóvarázsló: teljes képernyő, a gombok mindig láthatók, semmi nem takarja */
-  .onboarding-backdrop{z-index:200;padding:0;place-items:stretch;overflow-y:auto}
-  .onboarding-backdrop>.wizard{width:100%;max-width:none;min-height:100dvh;margin:0;border-radius:0;border:0;padding:20px 16px 0;display:flex;flex-direction:column}
+  .onboarding-backdrop{z-index:200;padding:0;place-items:stretch}
+  .onboarding-backdrop>.wizard{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;overflow-y:auto;border-radius:0;border:0;padding:20px 16px 0;display:flex;flex-direction:column}
   .onboarding-backdrop .wizard-actions{position:sticky;bottom:0;margin-top:auto;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:#191b1a;border-top:1px solid #2a2b2b;display:flex;gap:10px}
+  .onboarding-backdrop .wizard-actions>*{flex:1}
+  .onboarding-backdrop .wizard-actions .right{display:flex}
   .onboarding-backdrop .wizard-actions button{flex:1;min-height:48px}
   .onboarding-backdrop h1,.onboarding-backdrop h2{font-size:24px!important;line-height:1.2}
   .onboarding-backdrop p{font-size:15px}
