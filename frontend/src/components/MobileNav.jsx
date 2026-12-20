@@ -12,7 +12,7 @@ function NavButton({ label, Icon, active, locked, lockReason, onPick }) {
   const name = NAV_LABELS[label] || label;
   const hint = LOCK_HINT[lockReason] || LOCK_HINT.sync;
   const lockLabel = lockReason === "error" || lockReason === "checking" ? `${name}, zárolva. ${hint}` : `${name}, zárolva`;
-  return <button type="button" aria-label={locked ? lockLabel : name} aria-current={active === label ? "page" : undefined} className={[active === label ? "active" : "", locked ? "locked" : ""].join(" ").trim()} disabled={locked} aria-disabled={locked} title={locked ? hint : undefined} onClick={() => onPick(label)} data-tour={label}>
+  return <button type="button" aria-label={locked ? lockLabel : name} aria-current={active === label ? "page" : undefined} className={[active === label ? "active" : "", locked ? "locked" : ""].join(" ").trim()} disabled={locked} aria-disabled={locked} title={locked ? hint : undefined} onClick={() => onPick(label)} data-tour={label === "Beállítások" ? "settings" : label}>
     <Icon size={22} aria-hidden="true"/><span>{name}</span>{locked && <LockKeyhole className="nav-lock" aria-hidden="true"/>}
   </button>;
 }

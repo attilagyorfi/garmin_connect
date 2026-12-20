@@ -67,6 +67,9 @@
   .content .findings button b,.content .plan-history-metrics .metric-help>b,.content .selected-day-sessions article>div:first-child>span,.content .admin-access-row em{font-size:12px}
   .trend-summary{grid-template-columns:1fr}
   .calendar-grid>button>span{font-size:12px}
+  .trend-summary span,.goal-progress span{font-size:12px}
+  .zone-row b,.zone-row strong{font-size:13px}
+  .mobile-topbar .brand-logo-copy small{font-size:11px}
   .calendar-legend span,.goal-meta span,.selected-actual span,.plan-history-status,.connection-heading span,.active-session-title span,.admin-audit-heading span,.model-status-pill{font-size:12px}
 
   /* Wide tables become cards: each row a card, each cell "label: value" */
