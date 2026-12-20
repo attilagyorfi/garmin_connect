@@ -692,6 +692,13 @@ try {
   if (document.activeElement === explained) throw new Error("Második érintésre nem csukódik be a magyarázat.");
   await tap(explained, "mouse");
   if (document.activeElement === explained) throw new Error("Egérkattintásra is lefutott az érintéses kezelés.");
+  // In a tappable Napló card the tap on an explained value opens the explanation, not the activity window.
+  const cardValue = document.querySelector(".table-wrap tbody td.explained-value");
+  if (!cardValue) throw new Error("A Napló kártyáin nincs magyarázott érték.");
+  await tap(cardValue);
+  if (document.activeElement !== cardValue || document.querySelector(".activity-modal")) throw new Error("A Napló-kártyán érintésre nem a magyarázat nyílt meg.");
+  await tap(cardValue.closest("tr").querySelector("td:not(.explained-value)"));
+  if (document.activeElement === cardValue || !document.querySelector(".activity-modal")) throw new Error("A kártya máshol megérintve nem zárta be a magyarázatot, vagy nem nyitotta meg az edzést.");
   await act(async () => phoneRoot.unmount());
   delete window.matchMedia; delete globalThis.matchMedia;
   console.log("OK telefonos nézet: alsó navigáció, Több menü, minden oldal, kártyás táblázat, érintéses magyarázat, axe");

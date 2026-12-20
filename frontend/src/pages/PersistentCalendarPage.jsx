@@ -10,10 +10,10 @@ import { useDashboardState } from "../lib/api.js";
 import { isoDate, isPlannedRestDay } from "../lib/dates.js";
 import { budapestToday } from "../lib/overviewData.js";
 import { evaluatePlanSet, summarizePlanWeek } from "../lib/planOutcomes.js";
+import { buildPersonalWeek, emptyPlan } from "../lib/planning.js";
 
 // Short day names for the phone calendar, where seven full names do not fit.
 const WEEKDAY_SHORT = { "HÉTFŐ": "H", "KEDD": "K", "SZERDA": "SZE", "CSÜTÖRTÖK": "CS", "PÉNTEK": "P", "SZOMBAT": "SZO", "VASÁRNAP": "V" };
-import { buildPersonalWeek, emptyPlan } from "../lib/planning.js";
 
 // A day can hold several plans and several Garmin activities; each activity satisfies at most one plan.
 export function PersistentCalendarPage({
