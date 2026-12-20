@@ -28,3 +28,9 @@ test("telefonon olvasható a szöveg és elég nagyok az érintési célok", () 
   assert.match(mobile, /\.content button,\.modal button\{min-width:44px\}/);
   assert.match(mobile, /\.content button,\.content select[^{]*\{min-height:44px\}/);
 });
+
+test("a Ma oldal döntéskártyája telefonon egy oszlopba tördelődik, a feliratai olvashatók", () => {
+  assert.match(mobile, /\.app\.phone \.decision-main\{flex-wrap:wrap;/);
+  assert.match(mobile, /\.app\.phone \.decision-copy\{flex:1 1 100%;min-width:0\}/);
+  for (const selector of [".recommend span", ".decision-note b", ".metric b", ".week-stats span", ".heat-legend"]) assert.ok(mobile.includes(`.app.phone ${selector}`), `hiányzó telefonos betűméret: ${selector}`);
+});

@@ -20,7 +20,7 @@
   .mobile-nav .nav-lock,.mobile-more-list .nav-lock{position:absolute;top:6px;right:calc(50% - 20px);width:12px;height:12px}
 
   /* "Több" opens as a bottom sheet above the bar */
-  .mobile-more-backdrop{z-index:150;place-items:end stretch;padding:0}
+  .modal-backdrop.mobile-more-backdrop{z-index:150;place-items:end stretch;padding:0}
   .modal.mobile-more{width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;border-radius:16px 16px 0 0;border-bottom:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
   .mobile-more-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
   .mobile-more-head h2{margin:0;font-size:18px}
@@ -68,6 +68,13 @@
   .trend-summary{grid-template-columns:1fr}
   .calendar-grid>button>span{font-size:12px}
   .trend-summary span,.goal-progress span{font-size:12px}
+  /* Ma, after the daily questions: the decision card stacks, its labels and the daily metrics stay readable */
+  .app.phone .decision-main{flex-wrap:wrap;align-items:flex-start;padding:16px}
+  .app.phone .decision-copy{flex:1 1 100%;min-width:0}
+  .app.phone .recommend span,.app.phone .decision-note b,.app.phone .decision-note span{font-size:12px}
+  .app.phone .decision-copy>p,.app.phone .week>p,.app.phone .insight>span{font-size:13px}
+  .app.phone .metric b,.app.phone .metric strong{font-size:13px}
+  .app.phone .heat-legend,.app.phone .heat-legend span,.app.phone .week-stats span{font-size:11px}
   .zone-row b,.zone-row strong{font-size:13px}
   .mobile-topbar .brand-logo-copy small{font-size:11px}
   .calendar-legend span,.goal-meta span,.selected-actual span,.plan-history-status,.connection-heading span,.active-session-title span,.admin-audit-heading span,.model-status-pill{font-size:12px}
