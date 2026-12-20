@@ -1,0 +1,96 @@
+/* Phone layout (Mobil 1/3). Everything here sits under the 760 px breakpoint, so the desktop view does not change.
+   The breakpoint matches PHONE_QUERY in lib/useMediaQuery.js, which swaps the sidebar for MobileNav. */
+.mobile-topbar,.mobile-nav{display:none}
+@media (max-width:760px){
+  :root{--mobile-nav-h:64px}
+  html,body{overflow-x:hidden}
+  body{min-width:0}
+  .app.phone{display:block}
+  .app.phone .content,.app.phone .collapsed+.content{margin-left:0;width:100%;max-width:100vw;padding:12px 14px calc(var(--mobile-nav-h) + 28px + env(safe-area-inset-bottom));overflow-x:clip}
+
+  /* Brand bar on top, bottom navigation */
+  .mobile-topbar{display:flex;align-items:center;height:56px;padding:0 14px;padding-top:env(safe-area-inset-top);background:#101111;border-bottom:1px solid #252626}
+  .mobile-nav{position:fixed;z-index:120;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);height:calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));padding:0 4px env(safe-area-inset-bottom);background:#101111;border-top:1px solid #2a2b2b}
+  .mobile-nav button,.mobile-more-list button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;border:0;border-radius:10px;background:transparent;color:#b8bab9;font:500 12px/1.1 Geist,Arial,sans-serif;cursor:pointer}
+  .mobile-nav button{margin:6px 2px}
+  .mobile-nav button.active,.mobile-more-list button.active{background:#12302c;color:#f7fffd}
+  .mobile-nav button.active svg,.mobile-more-list button.active svg{color:var(--accent)}
+  .mobile-nav button:focus-visible,.mobile-more-list button:focus-visible,.mobile-more .close:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .mobile-nav button.locked,.mobile-more-list button.locked{opacity:.6;cursor:not-allowed}
+  .mobile-nav .nav-lock,.mobile-more-list .nav-lock{position:absolute;top:6px;right:calc(50% - 20px);width:12px;height:12px}
+
+  /* "Több" opens as a bottom sheet above the bar */
+  .mobile-more-backdrop{z-index:145;place-items:end stretch;padding:0}
+  .modal.mobile-more{width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;border-radius:16px 16px 0 0;border-bottom:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+  .mobile-more-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .mobile-more-head h2{margin:0;font-size:18px}
+  .mobile-more .close{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:#252726;color:#e6e7e6;cursor:pointer}
+  .mobile-more-list{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .mobile-more-list button{min-height:72px;padding:8px 4px;background:#151716;font-size:13px;text-align:center}
+  .mobile-more-profile{margin:16px 4px 0}
+  .mobile-more-profile b,.mobile-more-profile small{display:block}
+  .mobile-more-profile small{color:#9b9e9c;font-size:12px}
+
+  /* Floating elements sit above the bottom bar */
+  .assistant-launcher{right:14px;bottom:calc(var(--mobile-nav-h) + 14px + env(safe-area-inset-bottom));height:48px;padding:0 16px}
+  .auto-sync-status{bottom:calc(var(--mobile-nav-h) + 74px + env(safe-area-inset-bottom));max-width:calc(100vw - 28px)}
+
+  /* One column of cards, nothing wider than the screen */
+  .content img,.content svg,.content canvas{max-width:100%}
+  .content [class*="grid"],.content [class*="layout"]{min-width:0}
+  .content .card,.content section{min-width:0;max-width:100%}
+  .content .card{flex-wrap:wrap}
+  .periodization-actions{flex:1 1 100%;flex-wrap:wrap}
+  .modal-backdrop{padding:12px}
+  .modal{max-width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;padding:18px}
+
+  /* Touch targets at least 44 px */
+  .content button,.content select,.content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),.content [role="button"],.modal button,.modal select,.modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){min-height:44px}
+  .content input[type="checkbox"],.content input[type="radio"]{min-width:22px;min-height:22px}
+
+  /* Wide tables become cards: each row a card, each cell "label: value" */
+  .table-wrap{overflow:visible}
+  table.mobile-cards,.table-wrap table{min-width:0;width:100%}
+  table.mobile-cards thead,.table-wrap table thead{display:none}
+  table.mobile-cards,table.mobile-cards tbody,table.mobile-cards tr,table.mobile-cards td,.table-wrap table,.table-wrap tbody,.table-wrap tr,.table-wrap td{display:block}
+  table.mobile-cards tr,.table-wrap tbody tr{margin:0 0 10px;padding:10px 12px;border:1px solid #2a2b2b;border-radius:10px;background:#151716}
+  table.mobile-cards td,.table-wrap tbody td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:5px 0;border:0;text-align:right;white-space:normal;overflow-wrap:anywhere}
+  table.mobile-cards td,.table-wrap tbody td{font-size:14px}
+  .table-wrap tbody td>*{font-size:13px}
+  table.mobile-cards td::before,.table-wrap tbody td::before{content:attr(data-label);flex:0 0 auto;max-width:45%;color:#9b9e9c;font-size:12px;letter-spacing:.04em;text-align:left;text-transform:uppercase}
+  table.mobile-cards td:not([data-label])::before,.table-wrap tbody td:not([data-label])::before{content:none}
+
+  .plan-history-table-wrap{overflow:visible;border:0}
+  .plan-history-table td{border-bottom:0}
+
+  /* Page headers wrap instead of overlapping */
+  .content>header,.page-header{height:auto;flex-wrap:wrap;gap:10px;padding-bottom:14px;margin-bottom:14px}
+  .content>header>*,.page-header>*{min-width:0;max-width:100%}
+  .content>header h1,.page-header h1{font-size:24px;line-height:1.2}
+
+  /* Month calendar fits seven narrow columns; a day shows a coloured mark, its details open below */
+  .weekdays,.calendar-grid{min-width:0}
+  .calendar{overflow:hidden}
+  .weekdays b{padding:8px 0;text-align:center;font-size:11px}
+  .weekdays b>span{display:none}
+  .weekdays b::before{content:attr(data-short)}
+  .calendar-grid>button{height:58px;min-height:44px;padding:5px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+  .calendar-grid>button>div{pointer-events:none;display:block;position:relative;width:100%;min-height:8px;height:8px;margin-top:auto;padding:0;border-radius:99px;background:#68706e;box-shadow:none}
+  .calendar-grid>button>div.done{background:var(--accent);box-shadow:none}
+  .calendar-grid>button>div.planned{background:transparent;box-shadow:inset 0 0 0 2px #9b9e9c}
+  .calendar-grid>button>div>svg{display:none}
+  .calendar-grid>button>div>b,.calendar-grid>button>div>small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .calendar-grid>button>div::after{display:none!important}
+  .calendar-detail{grid-template-columns:1fr;align-items:stretch}
+  .calendar-detail>*{min-width:0}
+
+  /* Dotted-underline explanations open on tap as a sheet above the bottom bar */
+  .explained-value::after,.metric-tooltip{position:fixed!important;left:12px!important;right:12px!important;top:auto!important;bottom:calc(var(--mobile-nav-h) + 12px + env(safe-area-inset-bottom))!important;width:auto!important;max-height:45vh;overflow-y:auto;z-index:150}
+  .metric-tooltip::after{display:none}
+  .explained-value,.metric-help{cursor:pointer;-webkit-tap-highlight-color:transparent}
+}
+/* Touch screens keep a "sticky" hover on the last tapped spot; only a tap (focus) opens an explanation there. */
+@media (max-width:760px) and (hover:none){
+  .explained-value:not(:focus):hover::after{display:none}
+  .metric-help:not(:focus):not(:focus-within):hover>.metric-tooltip{display:none}
+}

@@ -644,6 +644,57 @@ try {
   if (document.querySelector(".tour-popover") || mockedCloudState.tour?.status !== "done") throw new Error("A kihagyott bemutató nem mentődött késznek.");
   await act(async () => existingRoot.unmount());
   console.log("OK bemutató meglévő fióknál: egyszer elindul, kihagyás után nem");
+  // Phone layout (below 760 px): bottom navigation instead of the sidebar, every page reachable, all of it accessible.
+  const phoneQuery = query => ({ matches: query.includes("max-width: 760px"), media: query, addEventListener() {}, removeEventListener() {} });
+  window.matchMedia = phoneQuery; globalThis.matchMedia = phoneQuery;
+  const phoneRoot = createRoot(document.getElementById("root"));
+  await act(async () => phoneRoot.render(React.createElement(App)));
+  await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+  if (document.querySelector(".tour-popover")) await act(async () => [...document.querySelectorAll(".tour-popover button")].find(node => node.textContent.trim() === "Kihagyás").click());
+  const bottomNav = document.querySelector(".mobile-nav");
+  if (!bottomNav || document.querySelector(".sidebar")) throw new Error("Telefonon nem az alsó navigáció jelent meg az oldalsáv helyett.");
+  if (!document.querySelector(".mobile-topbar .brand-logo img")) throw new Error("Telefonon nem látszik a Hybrid Athlete-jel.");
+  const bottomLabels = [...bottomNav.querySelectorAll("button")].map(node => node.textContent.trim());
+  if (bottomLabels.join(",") !== "Ma,Áttekintés,Naptár,Napló,Több") throw new Error(`Hibás alsó navigáció: ${bottomLabels.join(",")}`);
+  await act(async () => assertAccessible("telefon: alsó navigáció", bottomNav));
+  const openMore = async () => act(async () => [...document.querySelectorAll(".mobile-nav button")].find(node => node.textContent.trim() === "Több").click());
+  await openMore();
+  const sheet = document.querySelector(".modal.mobile-more");
+  if (!sheet || sheet.getAttribute("role") !== "dialog" || !sheet.querySelector("h2") || !sheet.querySelector(".close")) throw new Error("A Több menü nem hozzáférhető felugró ablak.");
+  const moreLabels = [...sheet.querySelectorAll(".mobile-more-list button")].map(node => node.textContent.trim());
+  if (moreLabels.join(",") !== "Trendek,Cél,Összefüggések,Hol tartasz?,Profil,Beállítások") throw new Error(`Hibás Több menü: ${moreLabels.join(",")}`);
+  await act(async () => assertAccessible("telefon: Több menü", sheet));
+  await act(async () => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  if (document.querySelector(".mobile-more")) throw new Error("Az Esc nem zárja be a Több menüt.");
+  const phonePages = [...bottomLabels.slice(0, 4), ...moreLabels];
+  for (const page of phonePages) {
+    if (bottomLabels.includes(page)) await act(async () => [...document.querySelectorAll(".mobile-nav button")].find(node => node.textContent.trim() === page).click());
+    else { await openMore(); await act(async () => [...document.querySelectorAll(".mobile-more-list button")].find(node => node.textContent.trim() === page).click()); }
+    await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+    if (document.querySelector(".mobile-more")) throw new Error(`Oldalváltás után nyitva maradt a Több menü (${page}).`);
+    const current = document.querySelector('.mobile-nav [aria-current="page"]')?.textContent.trim();
+    if (current !== (bottomLabels.includes(page) ? page : "Több")) throw new Error(`Telefonon nem jelölt az aktív oldal: ${page} (${current}).`);
+    if (page === "Napló") {
+      const cells = [...document.querySelectorAll(".table-wrap tbody tr:first-child td")];
+      if (!cells.length || cells.some(cell => !cell.dataset.label)) throw new Error("A Napló táblázatának cellái nem kapnak címkét a telefonos kártyanézethez.");
+    }
+    await act(async () => assertAccessible(`telefon: ${page}`));
+  }
+  // A tap opens a dotted-underline explanation (focus shows it), a second tap closes it; a mouse click does not toggle.
+  await act(async () => [...document.querySelectorAll(".mobile-nav button")].find(node => node.textContent.trim() === "Napló").click());
+  await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+  const explained = document.querySelector(".explained-value, .metric-help");
+  if (!explained) throw new Error("Telefonon nincs magyarázott érték a tapintásos teszthez.");
+  const tap = async (node, pointerType = "touch") => act(async () => { const down = new window.MouseEvent("pointerdown", { bubbles: true }); Object.defineProperty(down, "pointerType", { value: pointerType }); node.dispatchEvent(down); node.dispatchEvent(new window.MouseEvent("click", { bubbles: true })); });
+  await tap(explained);
+  if (document.activeElement !== explained) throw new Error("Érintésre nem nyílik meg a magyarázat.");
+  await tap(explained);
+  if (document.activeElement === explained) throw new Error("Második érintésre nem csukódik be a magyarázat.");
+  await tap(explained, "mouse");
+  if (document.activeElement === explained) throw new Error("Egérkattintásra is lefutott az érintéses kezelés.");
+  await act(async () => phoneRoot.unmount());
+  delete window.matchMedia; delete globalThis.matchMedia;
+  console.log("OK telefonos nézet: alsó navigáció, Több menü, minden oldal, kártyás táblázat, érintéses magyarázat, axe");
 } finally {
   await vite.close();
 }
