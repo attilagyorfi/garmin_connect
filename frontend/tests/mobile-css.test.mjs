@@ -45,3 +45,24 @@ test("az alsó sáv zárolt gombja is megtartja az ikonját (a zárolt kártya s
   assert.match(mobile, /\.mobile-nav button\{margin:6px 2px;padding:4px 2px\}/);
   assert.match(mobile, /\.mobile-nav button svg,\.mobile-more-list button svg\{flex-shrink:0\}/);
 });
+
+test("a magyarázó lap szövege törik, és a lap a képernyőn belül, az alsó sáv fölött marad", () => {
+  const sheet = /\.explained-value::after,\.metric-tooltip\{([^}]*)\}/.exec(mobile)?.[1] || "";
+  for (const rule of ["position:fixed!important", "left:12px!important", "right:12px!important", "width:auto!important", "max-height:45vh", "overflow-y:auto", "overflow-wrap:anywhere"]) assert.ok(sheet.includes(rule), `hiányzik a lapról: ${rule}`);
+  assert.match(sheet, /bottom:calc\(var\(--mobile-nav-h\) \+ 12px/);
+});
+
+test("az oldal nem szélesebb a kijelzőnél, így a lap sem csúszik ki (forráslista, admin e-mail-állapot, kártyák)", () => {
+  // Ha egy elem szélesebb a kijelzőnél, a nézet is kiszélesedik, és a rögzített lap (left/right:12px) vele együtt kilóg.
+  assert.match(mobile, /\.benchmark-source-list li\{min-width:0;overflow-wrap:anywhere\}/);
+  assert.match(mobile, /\.admin-email-status\{flex-wrap:wrap\}/);
+  assert.match(mobile, /\.admin-email-status small\{overflow-wrap:anywhere\}/);
+  assert.match(mobile, /\.app\.phone \.benchmark-card\{flex-wrap:nowrap\}/);
+  assert.match(mobile, /\.percentile-bar\{grid-template-columns:minmax\(0,1fr\)\}/);
+  assert.match(mobile, /\.avatar-upload input\{left:0;top:0;width:100%;height:100%\}/);
+});
+
+test("a grafikonok buboréka telefonon a grafikonon belül marad, és a sorai törnek", () => {
+  assert.match(mobile, /\.app\.phone \.recharts-tooltip-wrapper\{[^}]*transform:none!important;left:4px!important;top:4px!important;max-width:calc\(100% - 8px\)\}/);
+  assert.match(mobile, /\.app\.phone \.recharts-default-tooltip\{[^}]*white-space:normal!important;overflow-wrap:anywhere\}/);
+});
