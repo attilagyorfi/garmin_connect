@@ -70,7 +70,7 @@ def test_anonymize_empty_or_odd_responses(payload):
 
 
 def test_build_entry_validates_name_and_computes_expected_minutes():
-    entry, _kept, _dropped = capture.build_fixture_entry("sajat_ora_futas", SYNTHETIC_RESPONSE)
+    entry, _kept, _dropped = capture.build_fixture_entry("szintetikus_proba_eset", SYNTHETIC_RESPONSE)
     assert entry["origin"] == "anonymized_real_device_shape"
     assert entry["expected_minutes"] == pytest.approx([240.5 / 60, 20.0, 15.0, 5.0, 0.0])
     for bad in ("Nagybetus", "ab", "szóköz van", "ékezet"):
@@ -83,7 +83,7 @@ def test_append_keeps_existing_formatting_and_rejects_duplicates(tmp_path):
     target = tmp_path / "hr_zone_payloads.json"
     original = source.read_text(encoding="utf-8")
     target.write_text(original, encoding="utf-8")
-    entry, _kept, _dropped = capture.build_fixture_entry("sajat_ora_futas", SYNTHETIC_RESPONSE)
+    entry, _kept, _dropped = capture.build_fixture_entry("szintetikus_proba_eset", SYNTHETIC_RESPONSE)
     capture.append_fixture(target, entry)
     written = target.read_text(encoding="utf-8")
     assert written.startswith(original.rstrip()[:-1].rstrip())
