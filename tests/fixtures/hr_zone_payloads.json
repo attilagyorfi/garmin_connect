@@ -110,5 +110,43 @@
     "origin": "schema_drift_contract",
     "payload": [{"zoneNumber": "1", "secsInZone": "120"}, {"zoneNumber": "2", "secsInZone": "240.0"}],
     "expected_minutes": [2.0, 4.0, 0.0, 0.0, 0.0]
+  },
+  {
+    "name": "sajat_ora_futas",
+    "origin": "anonymized_real_device_shape",
+    "payload": [
+      {
+        "zoneNumber": 1,
+        "secsInZone": 303.0,
+        "zoneLowBoundary": 98
+      },
+      {
+        "zoneNumber": 2,
+        "secsInZone": 542.999,
+        "zoneLowBoundary": 117
+      },
+      {
+        "zoneNumber": 3,
+        "secsInZone": 1084.626,
+        "zoneLowBoundary": 137
+      },
+      {
+        "zoneNumber": 4,
+        "secsInZone": 774.0,
+        "zoneLowBoundary": 156
+      },
+      {
+        "zoneNumber": 5,
+        "secsInZone": 61.999,
+        "zoneLowBoundary": 176
+      }
+    ],
+    "expected_minutes": [
+      5.05,
+      9.049983333333333,
+      18.077099999999998,
+      12.9,
+      1.0333166666666667
+    ]
   }
 ]
